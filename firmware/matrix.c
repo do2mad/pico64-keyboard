@@ -114,7 +114,10 @@ static void __not_in_flash_func(core1_main)(void) {
             if (blank && (int32_t)(timer_hw->timerawl - blank_until) >= 0) blank = 0;
             uint32_t lvl = ~((low & ~own & ~blank) | joy);           // tables are indexed by level (1 = high)
             uint32_t want = ((uint32_t)t->fwd[lvl & 0xFFu] << 8) | t->rev[(lvl >> 8) & 0xFFu];
-            want = (want & ~(low & ~own)) | joy;                     // never take over a foreign low line
+            // never take over a line held low by somebody else - but a line we released
+            // ourselves a moment ago (blank) may be pulled again at once: it is still on its
+            // way up, and fast scanners (1541 Ultimate menu) select the same column again soon
+            want = (want & ~(low & ~own & ~blank)) | joy;
             if (want != own) {
                 uint32_t rel = own & ~want;
                 sio_hw->gpio_oe_set = want & ~own;                   // pull low
