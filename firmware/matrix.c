@@ -46,6 +46,7 @@
 #include "hardware/structs/sio.h"
 #include "hardware/sync.h"
 #include "hardware/timer.h"
+#include "hardware/clocks.h"
 #include "btstack_tlv.h"
 #include <stdio.h>
 
@@ -53,15 +54,19 @@
 // fwd: PB rows to pull for every PA value; rev: PA columns to pull for every PB value
 // (rev only used with "both directions"). Placed in RAM, 256-byte aligned.
 typedef struct { uint8_t fwd[256]; uint8_t rev[256]; } tables_t;
-static tables_t tables[2] __attribute__((aligned(256)));
-static tables_t *volatile active_table = &tables[0];
+// Core 1's loop, its tables and the variables it reads in every loop live in SCRATCH_X:
+// a 4 KB RAM bank of its own (next to core 1's stack). In the shared main RAM core 1 had
+// to wait for core 0 (Bluetooth, USB) - 567 ns per loop in test7.
+#define CORE1_DATA(name) __attribute__((section(".scratch_x." name)))
+static tables_t tables[2] __attribute__((aligned(256))) CORE1_DATA("tables");
+static tables_t *volatile active_table CORE1_DATA("vars") = &tables[0];
 
 #define TLV_BIDIR       0x50363452u    // 'P64R': 1 = both directions
 #define BLANK_US_DEF    2
 static uint8_t joy2;                    // joystick port 2 bits (for switching back to normal mode)
 static int  tlv_read = -1;              // diagnostics: result of reading the stored setting
-static volatile uint32_t joy_lines;     // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
-static volatile uint32_t blank_us = BLANK_US_DEF;
+static volatile uint32_t joy_lines CORE1_DATA("vars");       // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
+static volatile uint32_t blank_us CORE1_DATA("vars") = BLANK_US_DEF;
 // diagnostics (TEST): written by core 1, printed by "!r"
 static volatile uint32_t dbg_loops, dbg_ns, dbg_rev, dbg_fwd, dbg_last_low, dbg_last_own;
 
@@ -78,7 +83,7 @@ static volatile bool     c64_seen;          // a running C64 pulls PA lines low
 // (TEST, bidir_act) also watch PB and pull PA (rev table), see above. The mode can be
 // switched at any time (bidir_req, set by core 0): core 1 then releases all its lines
 // and starts over in the other mode.
-static volatile bool bidir_req, bidir_act;
+static volatile bool bidir_req CORE1_DATA("vars"), bidir_act CORE1_DATA("vars");
 
 // forward step of the both-directions loop (PA -> PB), used twice per loop
 #define BIDIR_FORWARD()                                                                      \
@@ -98,7 +103,7 @@ static volatile bool bidir_req, bidir_act;
                 }                                                                            \
             } while (0)
 
-static void __not_in_flash_func(core1_main)(void) {
+static void __scratch_x("core1_main") __attribute__((noinline)) core1_main(void) {
     // Allow core 0 to pause this core while it writes the flash (Bluetooth
     // pairing keys). The pause handler runs from RAM; the pins keep their state.
     flash_safe_execute_core_init();
@@ -235,8 +240,9 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
                bidir_req ? "on" : "off", bidir_act ? "on" : "off", (unsigned long)blank_us);
         printf("  !r1 on / !r0 off (at once, also stored), !rt<us> blank time 1..20\n");
         printf("  stored setting read at start: %d (1 = found, 0/-1 = not found, -2 = no store)\n", tlv_read);
-        printf("  core 1: %lu loops, %lu ns per loop, PA pulled (reverse) %lu x, PB pulled (forward) %lu x\n",
-               (unsigned long)dbg_loops, (unsigned long)dbg_ns, (unsigned long)dbg_rev, (unsigned long)dbg_fwd);
+        printf("  core 1: %lu loops, %lu ns per loop, PA pulled (reverse) %lu x, PB pulled (forward) %lu x, clock %lu MHz\n",
+               (unsigned long)dbg_loops, (unsigned long)dbg_ns, (unsigned long)dbg_rev, (unsigned long)dbg_fwd,
+               (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
         printf("  last reverse pull: lines low %04lx (PB.PA), pulled %04lx\n",
                (unsigned long)dbg_last_low, (unsigned long)dbg_last_own);
         uint32_t lv = ~sio_hw->gpio_in & 0xFFFFu;
