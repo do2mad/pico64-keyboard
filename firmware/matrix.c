@@ -63,7 +63,7 @@ static int  tlv_read = -1;              // diagnostics: result of reading the st
 static volatile uint32_t joy_lines;     // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
 static volatile uint32_t blank_us = BLANK_US_DEF;
 // diagnostics (TEST): written by core 1, printed by "!r"
-static volatile uint32_t dbg_loops, dbg_rev, dbg_pb_low, dbg_fwd, dbg_last_low, dbg_last_own;
+static volatile uint32_t dbg_loops, dbg_ns, dbg_rev, dbg_fwd, dbg_last_low, dbg_last_own;
 
 static kb_state_t current_kb;   // last keyboard state (core 0 only)
 static uint8_t joy1;            // joystick port 1 bits, part of every table entry
@@ -85,16 +85,10 @@ static void __not_in_flash_func(core1_main)(void) {
     // pairing keys). The pause handler runs from RAM; the pins keep their state.
     flash_safe_execute_core_init();
 
-    uint32_t current = 0;                       // normal mode: PB rows pulled
-    uint32_t own = 0, blank = 0, blank_until = 0;   // both directions: lines pulled (PA | PB << 8)
     for (;;) {
-        if (bidir_req != bidir_act) {           // mode change: start from scratch
-            if (bidir_act) sio_hw->gpio_oe_clr = own & 0xFFFFu;
-            else           sio_hw->gpio_oe_clr = current << PIN_PB_BASE;
-            current = own = blank = 0;
-            bidir_act = bidir_req;
-        }
-        if (!bidir_act) {
+        // normal mode: watch PA, pull PB (about 15 instructions per loop)
+        uint32_t current = 0;
+        while (!bidir_req) {
             const uint8_t *t = active_table->fwd;
             uint32_t pa = (sio_hw->gpio_in >> PIN_PA_BASE) & 0xFFu;
             uint32_t want = t[pa];
@@ -103,29 +97,43 @@ static void __not_in_flash_func(core1_main)(void) {
                 sio_hw->gpio_oe_clr = (current & ~want) << PIN_PB_BASE;   // release
                 current = want;
             }
-            continue;
         }
-        // both directions: bits 0..7 = PA = GP0..7, bits 8..15 = PB = GP8..15
-        const tables_t *t = active_table;
-        uint32_t low = ~sio_hw->gpio_in & 0xFFFFu;
-        uint32_t now = timer_hw->timerawl;
-        if (blank && (int32_t)(now - blank_until) >= 0) blank = 0;
-        uint32_t joy = joy_lines;
-        uint32_t ext = (low & ~own & ~blank) | joy;              // low lines of other sources
-        uint32_t lvl = ~ext;                                     // tables are indexed by level (1 = high)
-        uint32_t want = ((uint32_t)t->fwd[lvl & 0xFFu] << 8) | t->rev[(lvl >> 8) & 0xFFu];
-        want = (want & ~(low & ~own)) | joy;                     // never take over a foreign low line
-        dbg_loops++;
-        if (ext & 0xFF00u) dbg_pb_low++;                         // foreign low PB line seen
-        if (want & ~own & 0x00FFu & ~joy) { dbg_rev++; dbg_last_low = low; dbg_last_own = want; }   // PA pulled because of PB
-        if (want & ~own & 0xFF00u & ~joy) dbg_fwd++;             // PB pulled because of PA
-        if (want != own) {
-            uint32_t rel = own & ~want;
-            sio_hw->gpio_oe_set = want & ~own;                   // pull low
-            sio_hw->gpio_oe_clr = rel;                           // release
-            if (rel) { blank |= rel; blank_until = now + blank_us; }
-            own = want;
+        sio_hw->gpio_oe_clr = current << PIN_PB_BASE;
+        bidir_act = true;
+
+        // both directions: bits 0..7 = PA = GP0..7, bits 8..15 = PB = GP8..15.
+        // Kept short - some programs (e.g. the 1541 Ultimate menu) read the keyboard
+        // about 1 us after selecting a column. The timer is only read while a blank
+        // time runs, the counters only count changes.
+        uint32_t own = 0, blank = 0, blank_until = 0, n = 0;
+        uint32_t t0 = timer_hw->timerawl;
+        while (bidir_req) {
+            const tables_t *t = active_table;
+            uint32_t low = ~sio_hw->gpio_in & 0xFFFFu;
+            uint32_t joy = joy_lines;
+            if (blank && (int32_t)(timer_hw->timerawl - blank_until) >= 0) blank = 0;
+            uint32_t lvl = ~((low & ~own & ~blank) | joy);           // tables are indexed by level (1 = high)
+            uint32_t want = ((uint32_t)t->fwd[lvl & 0xFFu] << 8) | t->rev[(lvl >> 8) & 0xFFu];
+            want = (want & ~(low & ~own)) | joy;                     // never take over a foreign low line
+            if (want != own) {
+                uint32_t rel = own & ~want;
+                sio_hw->gpio_oe_set = want & ~own;                   // pull low
+                sio_hw->gpio_oe_clr = rel;                           // release
+                if (rel) { blank |= rel; blank_until = timer_hw->timerawl + blank_us; }
+                uint32_t add = want & ~own & ~joy;
+                if (add & 0x00FFu) { dbg_rev++; dbg_last_low = low; dbg_last_own = want; }   // PA pulled because of PB
+                if (add & 0xFF00u) dbg_fwd++;                        // PB pulled because of PA
+                own = want;
+            }
+            if ((++n & 0xFFFFu) == 0) {                              // every 65536 loops: speed
+                uint32_t t1 = timer_hw->timerawl;
+                dbg_loops += 65536u;
+                dbg_ns = (t1 - t0) * 1000u / 65536u;                 // nanoseconds per loop
+                t0 = t1;
+            }
         }
+        sio_hw->gpio_oe_clr = own & 0xFFFFu;
+        bidir_act = false;
     }
 }
 
@@ -206,8 +214,8 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
                bidir_req ? "on" : "off", bidir_act ? "on" : "off", (unsigned long)blank_us);
         printf("  !r1 on / !r0 off (at once, also stored), !rt<us> blank time 1..20\n");
         printf("  stored setting read at start: %d (1 = found, 0/-1 = not found, -2 = no store)\n", tlv_read);
-        printf("  core 1: %lu loops, PB seen low %lu x, PA pulled (reverse) %lu x, PB pulled (forward) %lu x\n",
-               (unsigned long)dbg_loops, (unsigned long)dbg_pb_low, (unsigned long)dbg_rev, (unsigned long)dbg_fwd);
+        printf("  core 1: %lu loops, %lu ns per loop, PA pulled (reverse) %lu x, PB pulled (forward) %lu x\n",
+               (unsigned long)dbg_loops, (unsigned long)dbg_ns, (unsigned long)dbg_rev, (unsigned long)dbg_fwd);
         printf("  last reverse pull: lines low %04lx (PB.PA), pulled %04lx\n",
                (unsigned long)dbg_last_low, (unsigned long)dbg_last_own);
         uint32_t lv = ~sio_hw->gpio_in & 0xFFFFu;
