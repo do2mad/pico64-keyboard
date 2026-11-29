@@ -40,7 +40,7 @@ Originaltastatur und Joysticks funktionieren weiter.
 
 ## Stand
 
-**v0.14.0 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
+**v0.14.1 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
 Bluetooth-Tastaturen, Gamepads und dem CBM2 Keyboard getestet. **Platine V2** mit dem Pico oben
 drauf (aufgelötet oder gesteckt) und der Buchse für das CBM2 Keyboard – KiCad-Projekt,
 Gerber-Dateien, Stückliste und Fotos in [hardware/](hardware/README.de.md). Bluetooth-Tastatur und

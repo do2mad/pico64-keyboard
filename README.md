@@ -40,7 +40,7 @@ The original keyboard and both joysticks keep working.
 
 ## Status
 
-**v0.14.0 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
+**v0.14.1 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
 keyboards, gamepads and the CBM2 Keyboard. **PCB V2** with the Pico on top (soldered or plugged in)
 and the socket for the CBM2 Keyboard – KiCad project, Gerber files, parts list and photos in
 [hardware/](hardware/). Bluetooth keyboard and gamepad support still needs testing with more devices.

@@ -29,7 +29,7 @@ Oder die Erweiterung „Raspberry Pi Pico“ für VS Code nehmen, die alles inst
 
 | Datei | Inhalt |
 |---|---|
-| `matrix.c/.h` | Pinbelegung, Schleife auf Kern 1 (läuft aus dem RAM), Tabellen (beide Richtungen: schneller und langsamer Pfad), Open-Drain-Ausgänge, Joystick-Leitungen |
+| `matrix.c/.h` | Pinbelegung, Schleife auf Kern 1 (läuft aus dem Scratch-RAM von Kern 1), Tabellen (beide Richtungen: eine Schleife, PA und PB als 16-Bit-Wort), Open-Drain-Ausgänge, Joystick-Leitungen |
 | `settings.c/.h` | Einstellungen (beide Richtungen, USB-Ausgabe) in einem eigenen Flash-Sektor unter der Bluetooth-Flash-Bank |
 | `keys.c/.h` | Tasten-Verwaltung: führt App, Tastaturen, Gamepad-Tasten und Kabeleingang zusammen, Haltezeiten, Tastenlog |
 | `ble_service.c/.h` | BLE-Dienst für die App (GATT, Advertising), LED |

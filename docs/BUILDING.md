@@ -29,7 +29,7 @@ Alternatively use the "Raspberry Pi Pico" extension for VS Code, which installs 
 
 | File | Content |
 |---|---|
-| `matrix.c/.h` | pin assignment, core 1 loop (runs from RAM), lookup tables (both directions: fast and slow path), open-drain outputs, joystick lines |
+| `matrix.c/.h` | pin assignment, core 1 loop (runs from the scratch RAM of core 1), lookup tables (both directions: one loop, PA and PB as one 16-bit word), open-drain outputs, joystick lines |
 | `settings.c/.h` | settings (both directions, USB output) in a flash sector of their own, below the Bluetooth flash bank |
 | `keys.c/.h` | key scheduler: merges app, keyboards, gamepad buttons and the cable input, hold times, key log |
 | `ble_service.c/.h` | BLE service for the app (GATT, advertising), LED |

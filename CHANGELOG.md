@@ -2,6 +2,22 @@
 
 Pico64 Keyboard. Neueste Version zuerst.
 
+## v0.14.1 – 2026-11-29
+
+### Deutsch
+
+- **Eine Schleife für beide Richtungen** statt schnellem und langsamem Pfad – Vorschlag von natas ([Fork MacGyver4B/pico64-keyboard](https://github.com/MacGyver4B/pico64-keyboard), danke!). PA und PB werden als ein 16-Bit-Wort behandelt, Sperrzeit über den Taktzähler des Kerns, Code und Tabellen im eigenen RAM von Kern 1.
+- Schneller: 186 ns pro Durchlauf (0.14.0: 206 ns). Die Rückwärtsrichtung reagiert sofort statt nach etwa 1,5 µs, ein gehaltener Gamepad-Joystick bremst nicht mehr.
+- `!r` misst die Zeit pro Durchlauf jetzt direkt beim Aufruf (über 10 ms).
+- Getestet am echten C64 mit Bruce Lee, dem Menü der 1541 Ultimate-II+ und Bluetooth-Gamepad.
+
+### English
+
+- **One loop for both directions** instead of a fast and a slow path – proposed by natas ([fork MacGyver4B/pico64-keyboard](https://github.com/MacGyver4B/pico64-keyboard), thanks!). PA and PB are handled as one 16-bit word, blank time on the core's cycle counter, code and tables in core 1's own RAM.
+- Faster: 186 ns per loop (0.14.0: 206 ns). The reverse direction reacts at once instead of after about 1.5 µs, a held gamepad joystick no longer slows it down.
+- `!r` now measures the loop time right when called (over 10 ms).
+- Tested on a real C64 with Bruce Lee, the 1541 Ultimate-II+ menu and a Bluetooth gamepad.
+
 ## v0.14.0 – 2026-11-29
 
 ### Deutsch
