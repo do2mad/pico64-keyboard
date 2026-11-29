@@ -30,10 +30,13 @@
 //     a moment) - but it may be pulled again at once,
 //   - one step only (no chains over several keys).
 // Timing: the 1541 Ultimate menu reads the rows in the bus cycle right after selecting the
-// columns ("*col = 0; if (*row != 0xFF)"). Loops of 280 ns and more made it skip lines, so
-// core 1 runs a FAST path (like normal mode, ~200 ns) and switches to the full both-
-// directions logic (SLOW path) only when a row stays low from outside for ~1.5 us (a
-// reverse scan) or a joystick is active; back to the fast path once all is quiet.
+// columns ("*col = 0; if (*row != 0xFF)"). Loops of 280 ns and more made it skip lines.
+// 0.14.0 therefore had a fast path (forward only) and a slow path (full logic). This
+// version uses ONE loop for both directions, kept short enough for the Ultimate:
+// PA and PB as one 16-bit word, a single output-enable write pair, the blank time on the
+// cycle counter (checked only while something is blanked), code and tables in SCRATCH_X.
+// The reverse direction then reacts within one loop instead of after ~1.5 us, and a held
+// joystick no longer forces the slow path. "!r" shows the measured loop time.
 //
 // USB keyboard mode (no C64): core 1 scans the real C64 keyboard itself - one
 // PA column after the other is pulled low, the PB rows are read with the
@@ -52,22 +55,34 @@
 #include "hardware/sync.h"
 #include "hardware/timer.h"
 #include "hardware/clocks.h"
+#include "hardware/structs/m33.h"
+#include <assert.h>
 #include "settings.h"
 #include <stdio.h>
 
 // Two sets of lookup tables; core 0 fills the inactive one and then switches the pointer.
 // fwd: PB rows to pull for every PA value; rev: PA columns to pull for every PB value
-// (rev only used with "both directions"). Placed in RAM, 256-byte aligned.
-typedef struct { uint8_t fwd[256]; uint8_t rev[256]; } tables_t;
-static tables_t tables[2] __attribute__((aligned(256)));
-static tables_t *volatile active_table = &tables[0];
+// (rev only used with "both directions"). ctrl: requested mode (CTRL_BIDIR) and, with
+// both directions, the joystick lines (PA0..4 = port 2, PB0..4 = bits 8..12 = port 1).
+// Everything core 1 touches in its loop - code, tables, this pointer - lives in SCRATCH_X,
+// the 4 KB RAM bank of core 1 (its stack is there as well): no wait states when core 0,
+// Bluetooth or DMA use the main RAM at the same time, so the loop time stays even.
+typedef struct { uint8_t fwd[256]; uint8_t rev[256]; uint32_t ctrl; } tables_t;
+#define CTRL_JOY_MASK 0x1F1Fu
+#define CTRL_BIDIR    (1u << 31)
+static tables_t tables[2] __scratch_x("pico64_data") __attribute__((aligned(256)));
+static tables_t *volatile active_table __scratch_x("pico64_data") = &tables[0];
+
+// the single both-directions loop treats PA and PB as one 16-bit word
+static_assert(PIN_PA_BASE == 0 && PIN_PB_BASE == 8, "core 1 expects PA on GP0..7, PB on GP8..15");
 
 #define BLANK_US_DEF    2
 static uint8_t joy2;                    // joystick port 2 bits (for switching back to normal mode)
 static volatile uint32_t joy_lines;       // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
 static volatile uint32_t blank_us = BLANK_US_DEF;
 // diagnostics: written by core 1 (both directions), printed by "!r"
-static volatile uint32_t dbg_loops, dbg_ns, dbg_slow, dbg_rev, dbg_last_low, dbg_last_own;
+static volatile uint32_t dbg_rev, dbg_last_low, dbg_last_own;
+static volatile uint32_t dbg_n __scratch_x("pico64_data");   // core 1 loop counter (both directions)
 
 static kb_state_t current_kb;   // last keyboard state (core 0 only)
 static uint8_t joy1;            // joystick port 1 bits, part of every table entry
@@ -78,24 +93,29 @@ static volatile uint32_t scan_seq;          // odd while core 1 writes
 static kb_state_t        scan_state;
 static volatile bool     c64_seen;          // a running C64 pulls PA lines low
 
-// Core 1 in C64 mode. Normal: watch PA, pull PB (fwd table). With "both directions"
-// (bidir_act) also watch PB and pull PA (rev table), see above. The mode can be
-// switched at any time (bidir_req, set by core 0): core 1 then releases all its lines
-// and starts over in the other mode.
+// Core 1 in C64 mode. Normal: watch PA, pull PB (fwd table). With "both directions" also
+// watch PB and pull PA (rev table), see above. The mode is part of the active table
+// (ctrl), set by core 0 (bidir_req): core 1 then releases all its lines and starts over
+// in the other mode. bidir_act tells core 0 that the switch is done.
 static volatile bool bidir_req, bidir_act;
 
-static void __not_in_flash_func(core1_main)(void) {
+static void __scratch_x("pico64_code") core1_main(void) {
     // Allow core 0 to pause this core while it writes the flash (Bluetooth
     // pairing keys). The pause handler runs from RAM; the pins keep their state.
     flash_safe_execute_core_init();
 
+    // cycle counter of this core: blank time and loop speed (diagnostics)
+    m33_hw->demcr    |= M33_DEMCR_TRCENA_BITS;
+    m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
+    const uint32_t mhz = clock_get_hz(clk_sys) / 1000000u;
+
     for (;;) {
-        // normal mode: watch PA, pull PB (about 15 instructions per loop)
+        // normal mode: watch PA, pull PB
         uint32_t current = 0;
-        while (!bidir_req) {
-            const uint8_t *t = active_table->fwd;
-            uint32_t pa = (sio_hw->gpio_in >> PIN_PA_BASE) & 0xFFu;
-            uint32_t want = t[pa];
+        for (;;) {
+            const tables_t *t = active_table;
+            if (t->ctrl & CTRL_BIDIR) break;
+            uint32_t want = t->fwd[(sio_hw->gpio_in >> PIN_PA_BASE) & 0xFFu];
             if (want != current) {
                 sio_hw->gpio_oe_set = (want & ~current) << PIN_PB_BASE;   // pull low
                 sio_hw->gpio_oe_clr = (current & ~want) << PIN_PB_BASE;   // release
@@ -105,81 +125,56 @@ static void __not_in_flash_func(core1_main)(void) {
         sio_hw->gpio_oe_clr = current << PIN_PB_BASE;
         bidir_act = true;
 
-        // both directions. The 1541 Ultimate menu reads the rows very soon after selecting
-        // the columns ("*col = 0; if (*row != 0xFF)" in the next bus cycle): the forward
-        // direction must react as fast as in normal mode (test7..10 with longer loops made
-        // the menu skip lines). So:
-        //  - FAST path (almost always): exactly like normal mode (PA -> fwd -> PB) plus a
-        //    tiny check whether a row is low from outside;
-        //  - SLOW path: only when a row stays low from outside for FOREIGN_LOOPS loops (a
-        //    reverse scan like Bruce Lee - it waits ~4 us) or a joystick is active: full
-        //    both-directions logic, back to the fast path once all is quiet again.
-        // a = PA (columns), b = PB (rows); own = pulled by us, blank = released by us a
-        // moment ago (still rising: not a source, but may be pulled again at once).
-        #define FOREIGN_LOOPS 16u
-        #define QUIET_LOOPS   64u
-        uint32_t own_a = 0, own_b = 0, fcount = 0, n = 0;
-        uint32_t t0 = timer_hw->timerawl;
-        while (bidir_req) {
-            // ---- fast path
-            const uint8_t *fwd = active_table->fwd;
-            uint32_t in = sio_hw->gpio_in;
-            uint32_t want_b = fwd[in & 0xFFu];
-            if (want_b != own_b) {
-                sio_hw->gpio_oe_set = (want_b & ~own_b) << PIN_PB_BASE;   // pull low
-                sio_hw->gpio_oe_clr = (own_b & ~want_b) << PIN_PB_BASE;   // release
-                own_b = want_b;
-            }
-            uint32_t fb = ~(in >> 8) & ~own_b & 0xFFu;    // rows low from outside (or still rising)
-            uint32_t joy = joy_lines;
-            if ((++n & 0xFFFFu) == 0) {                   // every 65536 loops: speed of the fast path
-                uint32_t t1 = timer_hw->timerawl;
-                dbg_loops += 65536u;
-                dbg_ns = (t1 - t0) * 1000u / 65536u;
-                t0 = t1;
-            }
-            if (!fb && !joy) { fcount = 0; continue; }
-            if (!joy && ++fcount < FOREIGN_LOOPS) continue;
-            fcount = 0;
-
-            // ---- slow path: full both-directions logic until quiet again
-            dbg_slow++;
-            uint32_t blank_a = 0, blank_b = 0, blank_n = 0, quiet = 0;
-            uint32_t blank_steps = blank_us * 3u;         // slow loop ~300 ns
-            while (bidir_req) {
-                const tables_t *t = active_table;
-                joy = joy_lines;
-                uint32_t joy_a = joy & 0xFFu, joy_b = (joy >> 8) & 0xFFu;
-                in = sio_hw->gpio_in;
-                uint32_t keep_b = ~(own_b | blank_b);     // rows that count as foreign when low
-                want_b = (t->fwd[((in | own_a | blank_a) & ~joy_a) & 0xFFu] & ~(~(in >> 8) & keep_b)) | joy_b;
-                if (want_b != own_b) {
-                    uint32_t rel = own_b & ~want_b;
-                    sio_hw->gpio_oe_set = (want_b & ~own_b) << PIN_PB_BASE;
-                    sio_hw->gpio_oe_clr = rel << PIN_PB_BASE;
-                    if (rel) { blank_b |= rel; blank_n = blank_steps; }
-                    own_b = want_b;
-                    keep_b = ~(own_b | blank_b);
+        // Both directions - ONE loop for everything, no fast/slow path. PA (bits 0..7) and
+        // PB (bits 8..15) are handled as one 16-bit word, so every line is treated alike:
+        //   own   = lines pulled by us (keys and joysticks),
+        //   blank = lines we released a moment ago: not a source while the CIA pull-up
+        //           lifts them, but they may be pulled again at once,
+        //   m     = gpio_in | own | blank: a 0 bit is a line held low by somebody else
+        //           (the CIA, a real key, a real joystick) - a source,
+        //   joy   = our joysticks: always pulled, always a source.
+        // One step only: a low column pulls the rows of its keys (fwd), a low row pulls the
+        // columns of its keys (rev). "& m" keeps us from taking over a line held low from
+        // outside. The blank time runs on the cycle counter and is only looked at while
+        // something is blanked. Usual loop: ~20 instructions.
+        uint32_t own = 0, blank = 0, mask = 0, deadline = 0, n = 0;
+        const tables_t *t = active_table;
+        uint32_t ctrl = t->ctrl;
+        while (ctrl & CTRL_BIDIR) {
+            const uint32_t joy = ctrl & CTRL_JOY_MASK;
+            const uint32_t blank_cyc = blank_us * mhz;
+            const uint8_t *tab = t->fwd;                  // fwd at +0, rev at +256
+            for (;;) {
+                uint32_t m    = sio_hw->gpio_in | mask;   // 1 = high, ours or blanked
+                uint32_t nsrc = m & ~joy;                 // 0 = source
+                uint32_t want = ((((uint32_t)tab[nsrc & 0xFFu] << 8)
+                                 | tab[256u + ((nsrc >> 8) & 0xFFu)]) & m) | joy;
+                if (__builtin_expect(want != own, 0)) {  // rare: keep the usual path short
+                    uint32_t set = want & ~own, clr = own & ~want;
+                    sio_hw->gpio_oe_set = set;           // pull low (PA and PB at once)
+                    sio_hw->gpio_oe_clr = clr;           // release
+                    if (clr) {
+                        blank |= clr;
+                        deadline = m33_hw->dwt_cyccnt + blank_cyc;
+                    }
+                    if (set & ~joy & 0xFFu) {            // a column pulled: reverse scan
+                        dbg_rev++;
+                        dbg_last_low = ~m & 0xFFFFu;
+                        dbg_last_own = want;
+                    }
+                    own = want;
+                    mask = own | blank;
+                } else if (blank && (int32_t)(m33_hw->dwt_cyccnt - deadline) >= 0) {
+                    blank = 0;
+                    mask = own;
                 }
-                fb = ~(in >> 8) & keep_b & 0xFFu;
-                uint32_t low_a = ~in & 0xFFu;
-                uint32_t src_b = fb | joy_b;
-                uint32_t want_a = (t->rev[~src_b & 0xFFu] & ~(low_a & ~own_a & ~blank_a)) | joy_a;
-                if (want_a != own_a) {
-                    uint32_t rel = own_a & ~want_a;
-                    sio_hw->gpio_oe_set = (want_a & ~own_a) << PIN_PA_BASE;
-                    sio_hw->gpio_oe_clr = rel << PIN_PA_BASE;
-                    if (rel) { blank_a |= rel; blank_n = blank_steps; }
-                    if (want_a & ~own_a & ~joy_a) { dbg_rev++; dbg_last_low = ~in & 0xFFFFu; dbg_last_own = want_a | (own_b << 8); }
-                    own_a = want_a;
-                }
-                if (blank_n && --blank_n == 0) blank_a = blank_b = 0;
-                if (!fb && !joy && !own_a) { if (++quiet >= QUIET_LOOPS) break; }
-                else quiet = 0;
+                dbg_n = ++n;                              // loop counter for "!r" (ns per loop)
+                if (active_table != t) break;             // new keys, joysticks or mode
             }
+            t = active_table;
+            ctrl = t->ctrl;
         }
-        uint32_t own = own_a | (own_b << 8);
-        sio_hw->gpio_oe_clr = own & 0xFFFFu;
+        sio_hw->gpio_oe_clr = own;
         bidir_act = false;
     }
 }
@@ -208,6 +203,7 @@ static void build_table(void) {
             if (current_kb.cols[col] & (uint8_t)~pb) cols |= (uint8_t)(1u << col);
         t->rev[pb] = cols;
     }
+    t->ctrl = bidir_req ? (CTRL_BIDIR | (joy_lines & CTRL_JOY_MASK)) : 0;
     __dmb();
     active_table = t;
 }
@@ -253,8 +249,11 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
                bidir_req ? "on" : "off", bidir_act ? "on" : "off", (unsigned long)blank_us);
         printf("  !r1 on (default) / !r0 off (at once, stored), !rt<us> blank time 1..20\n");
         printf("  stored setting: %s\n", settings_get().bidir ? "on" : "off");
-        printf("  core 1: fast path %lu loops, %lu ns per loop, slow path entered %lu x, PA pulled (reverse) %lu x, clock %lu MHz\n",
-               (unsigned long)dbg_loops, (unsigned long)dbg_ns, (unsigned long)dbg_slow, (unsigned long)dbg_rev,
+        uint32_t n0 = dbg_n;
+        busy_wait_ms(10);
+        uint32_t dn = dbg_n - n0;
+        printf("  core 1: %lu ns per loop (both directions, measured now), PA pulled (reverse) %lu x, clock %lu MHz\n",
+               (unsigned long)(dn ? 10000000u / dn : 0), (unsigned long)dbg_rev,
                (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
         printf("  last reverse pull: lines low %04lx (PB.PA), pulled %04lx\n",
                (unsigned long)dbg_last_low, (unsigned long)dbg_last_own);
@@ -396,10 +395,13 @@ void matrix_set_joystick(uint8_t port1, uint8_t port2) {
     if (usb_mode) return;        // no joystick ports without a C64
     port1 &= 0x1F;
     port2 &= 0x1F;
+    uint32_t jl = (uint32_t)port2 | ((uint32_t)port1 << 8);
+    bool changed = jl != joy_lines;
     joy2 = port2;
-    joy_lines = (uint32_t)port2 | ((uint32_t)port1 << 8);
-    if (bidir_req) {             // core 1 pulls all lines itself
+    joy_lines = jl;
+    if (bidir_req) {             // core 1 pulls all lines itself (joysticks via the table)
         joy1 = port1;
+        if (changed) build_table();
         return;
     }
     if (port1 != joy1) {
