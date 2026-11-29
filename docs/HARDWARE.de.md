@@ -71,8 +71,12 @@ USB versorgt wird.
 | 9 | PB7 | 100 Ω | GP15 | 20 |
 | 3 | RESTORE | 100 Ω | GP16 | 21 |
 | 4 | +5 V | Schottky 1N5817 (Anode am C64) | VSYS | 39 |
-| 1 | GND | – | GND | 38 |
+| 1 | GND | – | GND | 38 (Platine V2: 18) |
 | 2 | Kodierung (kein Pin) | | | |
+
+**GND:** Alle GND-Pins des Pico sind auf dem Pico miteinander verbunden (3, 8, 13, 18, 23, 28, 33, 38),
+jeder davon geht. Für Lochraster ist Pin 38 am bequemsten (neben VSYS), die **Platine V2** führt GND
+über **Pin 18**.
 
 Belegung von CN1 nach Ruud Baltissen („Commodore 64 keyboard connector and keyboard matrix“).
 **Vor dem Löten mit dem Multimeter prüfen** – GND (1), +5 V (4) und RESTORE (3) sind leicht zu

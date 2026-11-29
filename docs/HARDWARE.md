@@ -68,8 +68,11 @@ no current flows into the C64 when the C64 is off and the Pico is powered via US
 | 9 | PB7 | 100 Ω | GP15 | 20 |
 | 3 | RESTORE | 100 Ω | GP16 | 21 |
 | 4 | +5 V | Schottky 1N5817 (anode at the C64) | VSYS | 39 |
-| 1 | GND | – | GND | 38 |
+| 1 | GND | – | GND | 38 (PCB V2: 18) |
 | 2 | key (no pin) | | | |
+
+**GND:** all GND pins of the Pico are connected on the Pico (3, 8, 13, 18, 23, 28, 33, 38), any of
+them works. On perfboard pin 38 is the handiest (next to VSYS); the **V2 PCB** uses **pin 18**.
 
 CN1 pinout after Ruud Baltissen ("Commodore 64 keyboard connector and keyboard matrix").
 **Check it with a multimeter before soldering** – GND (1), +5 V (4) and RESTORE (3) are easy to
