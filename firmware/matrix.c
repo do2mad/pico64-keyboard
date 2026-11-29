@@ -281,6 +281,7 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
         }
         if (v < 1 || v > 20) { printf("blank time 1..20 us\n"); return true; }
         blank_us = v;
+        if (!usb_mode) build_table();    // core 1 loads the blank time on a table change: apply at once
         printf("blank time %u us\n", v);
         return true;
     }
