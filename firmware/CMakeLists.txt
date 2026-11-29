@@ -39,6 +39,7 @@ endif()
 add_executable(pico64
     main.c
     matrix.c
+    settings.c
     keys.c
     keymap.c
     joystick.c

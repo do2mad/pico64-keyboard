@@ -27,7 +27,7 @@
 #include <ctype.h>
 
 #include "btstack.h"
-#include "btstack_tlv.h"
+#include "settings.h"
 #include "hardware/watchdog.h"
 #include "pico/time.h"
 
@@ -36,7 +36,6 @@
 
 #define TICK_MS       1
 #define F11_TAP_MS    80
-#define TLV_TAG       0x50363455u      // 'P64U'
 
 enum { OUT_MISTER = 0, OUT_PC_DE, OUT_PC_US, OUT_MAC_DE, OUT_MAC_US, OUT_COUNT };
 static const char *const out_name[OUT_COUNT] = {
@@ -331,20 +330,19 @@ static void map_pc(const kb_state_t *s, uint8_t layout, uint8_t *mods, uint8_t k
 // ---------------------------------------------------------------------------
 // Output mode, RESTORE combinations
 
+// stored in the Pico64 settings sector (settings.c) - the BTstack TLV store did not keep it
 static void load_mode(void) {
-    const btstack_tlv_t *tlv; void *ctx;
-    btstack_tlv_get_instance(&tlv, &ctx);
-    uint8_t m;
-    if (tlv && tlv->get_tag(ctx, TLV_TAG, &m, 1) == 1 && m < OUT_COUNT) out_mode = m;
+    uint8_t m = settings_get().usb_out;
+    if (m < OUT_COUNT) out_mode = m;
 }
 
 static void set_mode(uint8_t m) {
     if (m >= OUT_COUNT) return;
     out_mode = m;
-    const btstack_tlv_t *tlv; void *ctx;
-    btstack_tlv_get_instance(&tlv, &ctx);
-    if (tlv) tlv->store_tag(ctx, TLV_TAG, &m, 1);
-    printf("USB keyboard: %s\n", out_name[m]);
+    settings_t st = settings_get();
+    st.usb_out = m;
+    int r = settings_save(&st);
+    printf("USB keyboard: %s%s\n", out_name[m], r == 0 ? "" : " (NOT stored)");
 }
 
 static void on_tick(btstack_timer_source_t *ts) {

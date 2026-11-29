@@ -18,7 +18,7 @@
 // output value 0). They are never driven HIGH, so the real keyboard, joysticks
 // and the CIA can stay connected in parallel.
 //
-// Optional (TEST, off by default, console !r1 / !r0, stored): "both directions". Some
+// "Both directions" (on by default, console !r0 / !r1, stored). Some
 // programs scan the other way round - port B as outputs, port A read (e.g. Bruce Lee).
 // Then core 1 also watches PB0..7 and pulls the PA columns of the pressed keys whose
 // row is low (second table "rev"). Rules (proposed by another Claude, thanks):
@@ -47,7 +47,7 @@
 #include "hardware/sync.h"
 #include "hardware/timer.h"
 #include "hardware/clocks.h"
-#include "btstack_tlv.h"
+#include "settings.h"
 #include <stdio.h>
 
 // Two sets of lookup tables; core 0 fills the inactive one and then switches the pointer.
@@ -60,10 +60,8 @@ typedef struct { uint8_t fwd[256]; uint8_t rev[256]; } tables_t;
 static tables_t tables[2] __attribute__((aligned(256))) CORE1_DATA("tables");
 static tables_t *volatile active_table CORE1_DATA("vars") = &tables[0];
 
-#define TLV_BIDIR       0x50363452u    // 'P64R': 1 = both directions
 #define BLANK_US_DEF    2
 static uint8_t joy2;                    // joystick port 2 bits (for switching back to normal mode)
-static int  tlv_read = -1;              // diagnostics: result of reading the stored setting
 static volatile uint32_t joy_lines CORE1_DATA("vars");       // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
 static volatile uint32_t blank_us CORE1_DATA("vars") = BLANK_US_DEF;
 // diagnostics (TEST): written by core 1, printed by "!r"
@@ -224,17 +222,9 @@ void matrix_init(void) {
     active_table = &tables[0];
 }
 
-static bool bidir_stored(void) {
-    const btstack_tlv_t *tlv; void *ctx;
-    btstack_tlv_get_instance(&tlv, &ctx);
-    uint8_t v = 0;
-    tlv_read = tlv ? tlv->get_tag(ctx, TLV_BIDIR, &v, 1) : -2;
-    return tlv_read == 1 && v == 1;
-}
-
 void matrix_start_c64(void) {
     usb_mode = false;
-    bidir_req = bidir_act = bidir_stored();
+    bidir_req = bidir_act = settings_get().bidir;    // default: on
     build_table();
     multicore_launch_core1(core1_main);
 }
@@ -260,8 +250,8 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
     if (len == 2) {
         printf("both directions (reverse scan, TEST): %s (core 1: %s), blank time %lu us\n",
                bidir_req ? "on" : "off", bidir_act ? "on" : "off", (unsigned long)blank_us);
-        printf("  !r1 on / !r0 off (at once, also stored), !rt<us> blank time 1..20\n");
-        printf("  stored setting read at start: %d (1 = found, 0/-1 = not found, -2 = no store)\n", tlv_read);
+        printf("  !r1 on (default) / !r0 off (at once, stored), !rt<us> blank time 1..20\n");
+        printf("  stored setting: %s\n", settings_get().bidir ? "on" : "off");
         printf("  core 1: fast path %lu loops, %lu ns per loop, slow path entered %lu x, PA pulled (reverse) %lu x, clock %lu MHz\n",
                (unsigned long)dbg_loops, (unsigned long)dbg_ns, (unsigned long)dbg_slow, (unsigned long)dbg_rev,
                (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
@@ -276,13 +266,11 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
     if (len == 3 && (cmd[2] == '0' || cmd[2] == '1')) {
         uint8_t v = (uint8_t)(cmd[2] - '0');
         set_bidir(v == 1);
-        const btstack_tlv_t *tlv; void *ctx;
-        btstack_tlv_get_instance(&tlv, &ctx);
-        int st = tlv ? tlv->store_tag(ctx, TLV_BIDIR, &v, 1) : -99;
-        uint8_t back = 0xEE;
-        int rd = tlv ? tlv->get_tag(ctx, TLV_BIDIR, &back, 1) : -99;
-        printf("both directions %s (core 1: %s) - stored: result %d, read back %d / value %u\n",
-               v ? "on" : "off", bidir_act ? "on" : "off", st, rd, back);
+        settings_t st = settings_get();
+        st.bidir = v;
+        int r = settings_save(&st);
+        printf("both directions %s (core 1: %s) - %s\n", v ? "on" : "off", bidir_act ? "on" : "off",
+               r == 0 ? "stored" : "NOT stored");
         return true;
     }
     if (len >= 4 && (cmd[2] == 't' || cmd[2] == 'T')) {

@@ -14,7 +14,7 @@
 //   !b   scanning for new Bluetooth devices on/off
 //   !x   forget all paired Bluetooth keyboards / gamepads
 //   !u   USB keyboard mode status, !u0..!u4 choose its output (see usb_mode.c)
-//   !r   TEST: both directions (reverse scans) status, !r1 on / !r0 off (at once), !rt<us> blank time
+//   !r   both directions (reverse scans) status, !r1 on (default) / !r0 off (stored), !rt<us> blank time
 //
 // USB keyboard mode: powered by USB and no C64 scanning the keyboard -> the
 // real C64 keyboard on the board becomes a USB keyboard (PC, Mac, MiSTer).
@@ -38,7 +38,7 @@
 #include "usb_mode.h"
 #include "wire.h"
 
-#define PICO64_VERSION  "0.14.0-test11"
+#define PICO64_VERSION  "0.14.0-test12"
 #define CONSOLE_POLL_MS 20
 
 static btstack_timer_source_t console_timer;
@@ -111,7 +111,7 @@ int main(void) {
     if (usb_keyboard) matrix_start_usb();
     else              matrix_start_c64();
     printf("Pico64 Keyboard v" PICO64_VERSION " starting (%s)\n",
-           usb_keyboard ? "USB keyboard, no C64" : (matrix_bidir() ? "C64, both directions (TEST)" : "C64"));
+           usb_keyboard ? "USB keyboard, no C64" : (matrix_bidir() ? "C64, both directions" : "C64, normal scan only (!r1 = both directions)"));
     usb_mode_start(usb_keyboard);
 
     keys_init();
