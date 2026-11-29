@@ -80,6 +80,24 @@ static volatile bool     c64_seen;          // a running C64 pulls PA lines low
 // and starts over in the other mode.
 static volatile bool bidir_req, bidir_act;
 
+// forward step of the both-directions loop (PA -> PB), used twice per loop
+#define BIDIR_FORWARD()                                                                      \
+            do {                                                                             \
+                in = sio_hw->gpio_in;                                                        \
+                low_a = ~in & 0xFFu;                                                         \
+                low_b = (~in >> 8) & 0xFFu;                                                  \
+                uint32_t src_a = (low_a & ~own_a & ~blank_a) | joy_a;                        \
+                uint32_t want_b = (t->fwd[~src_a & 0xFFu] & ~(low_b & ~own_b & ~blank_b)) | joy_b; \
+                if (want_b != own_b) {                                                       \
+                    uint32_t rel = own_b & ~want_b;                                          \
+                    sio_hw->gpio_oe_set = (want_b & ~own_b) << PIN_PB_BASE;                  \
+                    sio_hw->gpio_oe_clr = rel << PIN_PB_BASE;                                \
+                    if (rel) { blank_b |= rel; blank_until = timer_hw->timerawl + blank_us; } \
+                    if (want_b & ~own_b & ~joy_b) dbg_fwd++;                                 \
+                    own_b = want_b;                                                          \
+                }                                                                            \
+            } while (0)
+
 static void __not_in_flash_func(core1_main)(void) {
     // Allow core 0 to pause this core while it writes the flash (Bluetooth
     // pairing keys). The pause handler runs from RAM; the pins keep their state.
@@ -101,40 +119,40 @@ static void __not_in_flash_func(core1_main)(void) {
         sio_hw->gpio_oe_clr = current << PIN_PB_BASE;
         bidir_act = true;
 
-        // both directions: bits 0..7 = PA = GP0..7, bits 8..15 = PB = GP8..15.
-        // Kept short - some programs (e.g. the 1541 Ultimate menu) read the keyboard
-        // about 1 us after selecting a column. The timer is only read while a blank
-        // time runs, the counters only count changes.
-        uint32_t own = 0, blank = 0, blank_until = 0, n = 0;
+        // both directions. Some programs read the keyboard about 1 us after selecting the
+        // columns (1541 Ultimate menu: "*col = 0; if (*row != 0xFF)" in the next bus cycle).
+        // So the forward direction (PA -> PB) is computed and written first, right after
+        // reading the pins; the reverse direction and the blank times come afterwards.
+        // a = PA (columns), b = PB (rows); own = pulled by us, blank = released by us a
+        // moment ago (still rising: not a source, but may be pulled again at once).
+        uint32_t own_a = 0, own_b = 0, blank_a = 0, blank_b = 0, blank_until = 0, n = 0;
+        uint32_t joy = joy_lines, joy_a = joy & 0xFFu, joy_b = (joy >> 8) & 0xFFu;
         uint32_t t0 = timer_hw->timerawl;
         while (bidir_req) {
             const tables_t *t = active_table;
-            uint32_t low = ~sio_hw->gpio_in & 0xFFFFu;
-            uint32_t joy = joy_lines;
-            if (blank && (int32_t)(timer_hw->timerawl - blank_until) >= 0) blank = 0;
-            uint32_t lvl = ~((low & ~own & ~blank) | joy);           // tables are indexed by level (1 = high)
-            uint32_t want = ((uint32_t)t->fwd[lvl & 0xFFu] << 8) | t->rev[(lvl >> 8) & 0xFFu];
-            // never take over a line held low by somebody else - but a line we released
-            // ourselves a moment ago (blank) may be pulled again at once: it is still on its
-            // way up, and fast scanners (1541 Ultimate menu) select the same column again soon
-            want = (want & ~(low & ~own & ~blank)) | joy;
-            if (want != own) {
-                uint32_t rel = own & ~want;
-                sio_hw->gpio_oe_set = want & ~own;                   // pull low
-                sio_hw->gpio_oe_clr = rel;                           // release
-                if (rel) { blank |= rel; blank_until = timer_hw->timerawl + blank_us; }
-                uint32_t add = want & ~own & ~joy;
-                if (add & 0x00FFu) { dbg_rev++; dbg_last_low = low; dbg_last_own = want; }   // PA pulled because of PB
-                if (add & 0xFF00u) dbg_fwd++;                        // PB pulled because of PA
-                own = want;
+            uint32_t in, low_a, low_b;
+            BIDIR_FORWARD();                                         // forward first
+            uint32_t src_b = (low_b & ~own_b & ~blank_b) | joy_b;    // foreign low rows
+            uint32_t want_a = (t->rev[~src_b & 0xFFu] & ~(low_a & ~own_a & ~blank_a)) | joy_a;
+            if (want_a != own_a) {                                   // then reverse
+                uint32_t rel = own_a & ~want_a;
+                sio_hw->gpio_oe_set = (want_a & ~own_a) << PIN_PA_BASE;
+                sio_hw->gpio_oe_clr = rel << PIN_PA_BASE;
+                if (rel) { blank_a |= rel; blank_until = timer_hw->timerawl + blank_us; }
+                if (want_a & ~own_a & ~joy_a) { dbg_rev++; dbg_last_low = ~in & 0xFFFFu; dbg_last_own = want_a | (own_b << 8); }
+                own_a = want_a;
             }
-            if ((++n & 0xFFFFu) == 0) {                              // every 65536 loops: speed
+            BIDIR_FORWARD();                                         // and once more: halves the worst case
+            if ((blank_a | blank_b) && (int32_t)(timer_hw->timerawl - blank_until) >= 0) blank_a = blank_b = 0;
+            if ((++n & 0xFFFFu) == 0) {                              // every 65536 loops: speed, joysticks
                 uint32_t t1 = timer_hw->timerawl;
                 dbg_loops += 65536u;
                 dbg_ns = (t1 - t0) * 1000u / 65536u;                 // nanoseconds per loop
                 t0 = t1;
             }
+            if (joy != joy_lines) { joy = joy_lines; joy_a = joy & 0xFFu; joy_b = (joy >> 8) & 0xFFu; }
         }
+        uint32_t own = own_a | (own_b << 8);
         sio_hw->gpio_oe_clr = own & 0xFFFFu;
         bidir_act = false;
     }
