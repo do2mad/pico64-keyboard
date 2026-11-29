@@ -102,7 +102,8 @@ static void __not_in_flash_func(core1_bidir)(void) {
         if (blank && (int32_t)(now - blank_until) >= 0) blank = 0;
         uint32_t joy = joy_lines;
         uint32_t ext = (low & ~own & ~blank) | joy;              // low lines of other sources
-        uint32_t want = ((uint32_t)t->fwd[ext & 0xFFu] << 8) | t->rev[(ext >> 8) & 0xFFu];
+        uint32_t lvl = ~ext;                                     // tables are indexed by level (1 = high)
+        uint32_t want = ((uint32_t)t->fwd[lvl & 0xFFu] << 8) | t->rev[(lvl >> 8) & 0xFFu];
         want = (want & ~(low & ~own)) | joy;                     // never take over a foreign low line
         if (want != own) {
             uint32_t rel = own & ~want;
