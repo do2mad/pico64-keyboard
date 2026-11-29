@@ -62,6 +62,8 @@ static tables_t *volatile active_table = &tables[0];
 static bool bidir;                      // fixed at start (changing it reboots)
 static volatile uint32_t joy_lines;     // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
 static volatile uint32_t blank_us = BLANK_US_DEF;
+// diagnostics (TEST): written by core 1, printed by "!r"
+static volatile uint32_t dbg_loops, dbg_rev, dbg_pb_low, dbg_fwd, dbg_last_low, dbg_last_own;
 
 static kb_state_t current_kb;   // last keyboard state (core 0 only)
 static uint8_t joy1;            // joystick port 1 bits, part of every table entry
@@ -105,6 +107,10 @@ static void __not_in_flash_func(core1_bidir)(void) {
         uint32_t lvl = ~ext;                                     // tables are indexed by level (1 = high)
         uint32_t want = ((uint32_t)t->fwd[lvl & 0xFFu] << 8) | t->rev[(lvl >> 8) & 0xFFu];
         want = (want & ~(low & ~own)) | joy;                     // never take over a foreign low line
+        dbg_loops++;
+        if (ext & 0xFF00u) dbg_pb_low++;                         // foreign low PB line seen
+        if (want & ~own & 0x00FFu & ~joy) { dbg_rev++; dbg_last_low = low; dbg_last_own = want; }   // PA pulled because of PB
+        if (want & ~own & 0xFF00u & ~joy) dbg_fwd++;             // PB pulled because of PA
         if (want != own) {
             uint32_t rel = own & ~want;
             sio_hw->gpio_oe_set = want & ~own;                   // pull low
@@ -178,6 +184,14 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
         printf("both directions (reverse scan, TEST): %s, blank time %lu us\n",
                bidir ? "on" : "off", (unsigned long)blank_us);
         printf("  !r1 on / !r0 off (stored, the Pico restarts), !rt<us> blank time 1..20\n");
+        printf("  core 1: %lu loops, PB seen low %lu x, PA pulled (reverse) %lu x, PB pulled (forward) %lu x\n",
+               (unsigned long)dbg_loops, (unsigned long)dbg_pb_low, (unsigned long)dbg_rev, (unsigned long)dbg_fwd);
+        printf("  last reverse pull: lines low %04lx (PB.PA), pulled %04lx\n",
+               (unsigned long)dbg_last_low, (unsigned long)dbg_last_own);
+        uint32_t lv = ~sio_hw->gpio_in & 0xFFFFu;
+        printf("  now: lines low %04lx (PB.PA), virtual keys:", (unsigned long)lv);
+        for (int c = 0; c < 8; c++) printf(" %02x", current_kb.cols[c]);
+        printf("\n");
         return true;
     }
     if (len == 3 && (cmd[2] == '0' || cmd[2] == '1')) {
