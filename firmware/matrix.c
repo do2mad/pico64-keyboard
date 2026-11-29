@@ -54,10 +54,9 @@
 // fwd: PB rows to pull for every PA value; rev: PA columns to pull for every PB value
 // (rev only used with "both directions"). Placed in RAM, 256-byte aligned.
 typedef struct { uint8_t fwd[256]; uint8_t rev[256]; } tables_t;
-// Core 1's loop, its tables and the variables it reads in every loop live in SCRATCH_X:
-// a 4 KB RAM bank of its own (next to core 1's stack). In the shared main RAM core 1 had
-// to wait for core 0 (Bluetooth, USB) - 567 ns per loop in test7.
-#define CORE1_DATA(name) __attribute__((section(".scratch_x." name)))
+// (test8 tried SCRATCH_X for loop and tables: no gain - 606 ns per loop instead of 567.
+// The loop was simply long. Everything stays in normal RAM.)
+#define CORE1_DATA(name)
 static tables_t tables[2] __attribute__((aligned(256))) CORE1_DATA("tables");
 static tables_t *volatile active_table CORE1_DATA("vars") = &tables[0];
 
@@ -85,25 +84,7 @@ static volatile bool     c64_seen;          // a running C64 pulls PA lines low
 // and starts over in the other mode.
 static volatile bool bidir_req CORE1_DATA("vars"), bidir_act CORE1_DATA("vars");
 
-// forward step of the both-directions loop (PA -> PB), used twice per loop
-#define BIDIR_FORWARD()                                                                      \
-            do {                                                                             \
-                in = sio_hw->gpio_in;                                                        \
-                low_a = ~in & 0xFFu;                                                         \
-                low_b = (~in >> 8) & 0xFFu;                                                  \
-                uint32_t src_a = (low_a & ~own_a & ~blank_a) | joy_a;                        \
-                uint32_t want_b = (t->fwd[~src_a & 0xFFu] & ~(low_b & ~own_b & ~blank_b)) | joy_b; \
-                if (want_b != own_b) {                                                       \
-                    uint32_t rel = own_b & ~want_b;                                          \
-                    sio_hw->gpio_oe_set = (want_b & ~own_b) << PIN_PB_BASE;                  \
-                    sio_hw->gpio_oe_clr = rel << PIN_PB_BASE;                                \
-                    if (rel) { blank_b |= rel; blank_until = timer_hw->timerawl + blank_us; } \
-                    if (want_b & ~own_b & ~joy_b) dbg_fwd++;                                 \
-                    own_b = want_b;                                                          \
-                }                                                                            \
-            } while (0)
-
-static void __scratch_x("core1_main") __attribute__((noinline)) core1_main(void) {
+static void __not_in_flash_func(core1_main)(void) {
     // Allow core 0 to pause this core while it writes the flash (Bluetooth
     // pairing keys). The pause handler runs from RAM; the pins keep their state.
     flash_safe_execute_core_init();
@@ -126,8 +107,9 @@ static void __scratch_x("core1_main") __attribute__((noinline)) core1_main(void)
 
         // both directions. Some programs read the keyboard about 1 us after selecting the
         // columns (1541 Ultimate menu: "*col = 0; if (*row != 0xFF)" in the next bus cycle).
-        // So the forward direction (PA -> PB) is computed and written first, right after
-        // reading the pins; the reverse direction and the blank times come afterwards.
+        // So the forward direction (PA -> PB) runs as a tight inner loop (about as short as
+        // the normal one), 8 times; then once the reverse direction (PB -> PA), blank times,
+        // counters and joysticks. Reverse reacts within about 1 us - Bruce Lee waits ~4 us.
         // a = PA (columns), b = PB (rows); own = pulled by us, blank = released by us a
         // moment ago (still rising: not a source, but may be pulled again at once).
         uint32_t own_a = 0, own_b = 0, blank_a = 0, blank_b = 0, blank_until = 0, n = 0;
@@ -135,11 +117,29 @@ static void __scratch_x("core1_main") __attribute__((noinline)) core1_main(void)
         uint32_t t0 = timer_hw->timerawl;
         while (bidir_req) {
             const tables_t *t = active_table;
-            uint32_t in, low_a, low_b;
-            BIDIR_FORWARD();                                         // forward first
-            uint32_t src_b = (low_b & ~own_b & ~blank_b) | joy_b;    // foreign low rows
+            // forward: level index of PA with our own / just released columns counted as high
+            // and the joystick 2 lines as low; foreign low rows are never taken over
+            uint32_t hi_a = own_a | blank_a;
+            uint32_t keep_b = ~(own_b | blank_b);        // rows that count as foreign when low
+            for (int k = 0; k < 8; k++) {
+                uint32_t in = sio_hw->gpio_in;
+                uint32_t want_b = (t->fwd[((in | hi_a) & ~joy_a) & 0xFFu] & ~(~(in >> 8) & keep_b)) | joy_b;
+                if (want_b != own_b) {
+                    uint32_t rel = own_b & ~want_b;
+                    sio_hw->gpio_oe_set = (want_b & ~own_b) << PIN_PB_BASE;   // pull low
+                    sio_hw->gpio_oe_clr = rel << PIN_PB_BASE;                 // release
+                    if (rel) { blank_b |= rel; blank_until = timer_hw->timerawl + blank_us; }
+                    if (want_b & ~own_b & ~joy_b) dbg_fwd++;
+                    own_b = want_b;
+                    keep_b = ~(own_b | blank_b);
+                }
+            }
+            // reverse: foreign low rows -> pull the columns of the pressed keys
+            uint32_t in = sio_hw->gpio_in;
+            uint32_t low_a = ~in & 0xFFu, low_b = (~in >> 8) & 0xFFu;
+            uint32_t src_b = (low_b & ~own_b & ~blank_b) | joy_b;
             uint32_t want_a = (t->rev[~src_b & 0xFFu] & ~(low_a & ~own_a & ~blank_a)) | joy_a;
-            if (want_a != own_a) {                                   // then reverse
+            if (want_a != own_a) {
                 uint32_t rel = own_a & ~want_a;
                 sio_hw->gpio_oe_set = (want_a & ~own_a) << PIN_PA_BASE;
                 sio_hw->gpio_oe_clr = rel << PIN_PA_BASE;
@@ -147,12 +147,11 @@ static void __scratch_x("core1_main") __attribute__((noinline)) core1_main(void)
                 if (want_a & ~own_a & ~joy_a) { dbg_rev++; dbg_last_low = ~in & 0xFFFFu; dbg_last_own = want_a | (own_b << 8); }
                 own_a = want_a;
             }
-            BIDIR_FORWARD();                                         // and once more: halves the worst case
             if ((blank_a | blank_b) && (int32_t)(timer_hw->timerawl - blank_until) >= 0) blank_a = blank_b = 0;
-            if ((++n & 0xFFFFu) == 0) {                              // every 65536 loops: speed, joysticks
+            if ((++n & 0x1FFFu) == 0) {                              // every 8192 loops: speed
                 uint32_t t1 = timer_hw->timerawl;
-                dbg_loops += 65536u;
-                dbg_ns = (t1 - t0) * 1000u / 65536u;                 // nanoseconds per loop
+                dbg_loops += 8192u;
+                dbg_ns = (t1 - t0) * 1000u / 8192u;                  // nanoseconds per loop (8 x forward + 1 x reverse)
                 t0 = t1;
             }
             if (joy != joy_lines) { joy = joy_lines; joy_a = joy & 0xFFu; joy_b = (joy >> 8) & 0xFFu; }
@@ -240,7 +239,7 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
                bidir_req ? "on" : "off", bidir_act ? "on" : "off", (unsigned long)blank_us);
         printf("  !r1 on / !r0 off (at once, also stored), !rt<us> blank time 1..20\n");
         printf("  stored setting read at start: %d (1 = found, 0/-1 = not found, -2 = no store)\n", tlv_read);
-        printf("  core 1: %lu loops, %lu ns per loop, PA pulled (reverse) %lu x, PB pulled (forward) %lu x, clock %lu MHz\n",
+        printf("  core 1: %lu loops, %lu ns per loop (8 x forward + reverse), PA pulled (reverse) %lu x, PB pulled (forward) %lu x, clock %lu MHz\n",
                (unsigned long)dbg_loops, (unsigned long)dbg_ns, (unsigned long)dbg_rev, (unsigned long)dbg_fwd,
                (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
         printf("  last reverse pull: lines low %04lx (PB.PA), pulled %04lx\n",
