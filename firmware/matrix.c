@@ -67,7 +67,7 @@ static int  tlv_read = -1;              // diagnostics: result of reading the st
 static volatile uint32_t joy_lines CORE1_DATA("vars");       // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
 static volatile uint32_t blank_us CORE1_DATA("vars") = BLANK_US_DEF;
 // diagnostics (TEST): written by core 1, printed by "!r"
-static volatile uint32_t dbg_loops, dbg_ns, dbg_rev, dbg_fwd, dbg_last_low, dbg_last_own;
+static volatile uint32_t dbg_loops, dbg_ns, dbg_slow, dbg_rev, dbg_fwd, dbg_last_low, dbg_last_own;
 
 static kb_state_t current_kb;   // last keyboard state (core 0 only)
 static uint8_t joy1;            // joystick port 1 bits, part of every table entry
@@ -105,38 +105,64 @@ static void __not_in_flash_func(core1_main)(void) {
         sio_hw->gpio_oe_clr = current << PIN_PB_BASE;
         bidir_act = true;
 
-        // both directions. Some programs read the keyboard very soon after selecting the
-        // columns (1541 Ultimate menu: "*col = 0; if (*row != 0xFF)" in the next bus cycle),
-        // so every loop has to be short - no long block anywhere:
-        //  - forward (PA -> PB) in every loop,
-        //  - reverse (PB -> PA) only when needed: a row is low from outside (reverse scan,
-        //    real key), a joystick is active, or we hold a column ourselves,
-        //  - the blank time is counted in loops (no timer read).
+        // both directions. The 1541 Ultimate menu reads the rows very soon after selecting
+        // the columns ("*col = 0; if (*row != 0xFF)" in the next bus cycle): the forward
+        // direction must react as fast as in normal mode (test7..10 with longer loops made
+        // the menu skip lines). So:
+        //  - FAST path (almost always): exactly like normal mode (PA -> fwd -> PB) plus a
+        //    tiny check whether a row is low from outside;
+        //  - SLOW path: only when a row stays low from outside for FOREIGN_LOOPS loops (a
+        //    reverse scan like Bruce Lee - it waits ~4 us) or a joystick is active: full
+        //    both-directions logic, back to the fast path once all is quiet again.
         // a = PA (columns), b = PB (rows); own = pulled by us, blank = released by us a
         // moment ago (still rising: not a source, but may be pulled again at once).
-        uint32_t own_a = 0, own_b = 0, blank_a = 0, blank_b = 0, blank_n = 0, n = 0;
-        uint32_t blank_steps = blank_us * 12u;            // ~80 ns per loop
+        #define FOREIGN_LOOPS 16u
+        #define QUIET_LOOPS   64u
+        uint32_t own_a = 0, own_b = 0, fcount = 0, n = 0;
         uint32_t t0 = timer_hw->timerawl;
         while (bidir_req) {
-            const tables_t *t = active_table;
-            uint32_t joy = joy_lines;
-            uint32_t joy_a = joy & 0xFFu, joy_b = (joy >> 8) & 0xFFu;
+            // ---- fast path
+            const uint8_t *fwd = active_table->fwd;
             uint32_t in = sio_hw->gpio_in;
-            // forward: PA level with our own / just released columns as high, joystick 2 as low
-            uint32_t keep_b = ~(own_b | blank_b);         // rows that count as foreign when low
-            uint32_t want_b = (t->fwd[((in | own_a | blank_a) & ~joy_a) & 0xFFu] & ~(~(in >> 8) & keep_b)) | joy_b;
+            uint32_t want_b = fwd[in & 0xFFu];
             if (want_b != own_b) {
-                uint32_t rel = own_b & ~want_b;
                 sio_hw->gpio_oe_set = (want_b & ~own_b) << PIN_PB_BASE;   // pull low
-                sio_hw->gpio_oe_clr = rel << PIN_PB_BASE;                 // release
-                if (rel) { blank_b |= rel; blank_n = blank_steps; }
-                if (want_b & ~own_b & ~joy_b) dbg_fwd++;
+                sio_hw->gpio_oe_clr = (own_b & ~want_b) << PIN_PB_BASE;   // release
                 own_b = want_b;
-                keep_b = ~(own_b | blank_b);
             }
-            // reverse, only when needed
-            uint32_t fb = ~(in >> 8) & keep_b & 0xFFu;    // rows low from outside
-            if (fb | joy_b | joy_a | own_a) {
+            uint32_t fb = ~(in >> 8) & ~own_b & 0xFFu;    // rows low from outside (or still rising)
+            uint32_t joy = joy_lines;
+            if ((++n & 0xFFFFu) == 0) {                   // every 65536 loops: speed of the fast path
+                uint32_t t1 = timer_hw->timerawl;
+                dbg_loops += 65536u;
+                dbg_ns = (t1 - t0) * 1000u / 65536u;
+                t0 = t1;
+            }
+            if (!fb && !joy) { fcount = 0; continue; }
+            if (!joy && ++fcount < FOREIGN_LOOPS) continue;
+            fcount = 0;
+
+            // ---- slow path: full both-directions logic until quiet again
+            dbg_slow++;
+            uint32_t blank_a = 0, blank_b = 0, blank_n = 0, quiet = 0;
+            uint32_t blank_steps = blank_us * 3u;         // slow loop ~300 ns
+            while (bidir_req) {
+                const tables_t *t = active_table;
+                joy = joy_lines;
+                uint32_t joy_a = joy & 0xFFu, joy_b = (joy >> 8) & 0xFFu;
+                in = sio_hw->gpio_in;
+                uint32_t keep_b = ~(own_b | blank_b);     // rows that count as foreign when low
+                want_b = (t->fwd[((in | own_a | blank_a) & ~joy_a) & 0xFFu] & ~(~(in >> 8) & keep_b)) | joy_b;
+                if (want_b != own_b) {
+                    uint32_t rel = own_b & ~want_b;
+                    sio_hw->gpio_oe_set = (want_b & ~own_b) << PIN_PB_BASE;
+                    sio_hw->gpio_oe_clr = rel << PIN_PB_BASE;
+                    if (rel) { blank_b |= rel; blank_n = blank_steps; }
+                    if (want_b & ~own_b & ~joy_b) dbg_fwd++;
+                    own_b = want_b;
+                    keep_b = ~(own_b | blank_b);
+                }
+                fb = ~(in >> 8) & keep_b & 0xFFu;
                 uint32_t low_a = ~in & 0xFFu;
                 uint32_t src_b = fb | joy_b;
                 uint32_t want_a = (t->rev[~src_b & 0xFFu] & ~(low_a & ~own_a & ~blank_a)) | joy_a;
@@ -148,14 +174,9 @@ static void __not_in_flash_func(core1_main)(void) {
                     if (want_a & ~own_a & ~joy_a) { dbg_rev++; dbg_last_low = ~in & 0xFFFFu; dbg_last_own = want_a | (own_b << 8); }
                     own_a = want_a;
                 }
-            }
-            if (blank_n && --blank_n == 0) blank_a = blank_b = 0;
-            if ((++n & 0xFFFFu) == 0) {                   // every 65536 loops: speed, blank time
-                uint32_t t1 = timer_hw->timerawl;
-                dbg_loops += 65536u;
-                dbg_ns = (t1 - t0) * 1000u / 65536u;      // nanoseconds per loop
-                t0 = t1;
-                blank_steps = blank_us * 1000u / (dbg_ns ? dbg_ns : 80u);
+                if (blank_n && --blank_n == 0) blank_a = blank_b = 0;
+                if (!fb && !joy && !own_a) { if (++quiet >= QUIET_LOOPS) break; }
+                else quiet = 0;
             }
         }
         uint32_t own = own_a | (own_b << 8);
@@ -241,8 +262,8 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
                bidir_req ? "on" : "off", bidir_act ? "on" : "off", (unsigned long)blank_us);
         printf("  !r1 on / !r0 off (at once, also stored), !rt<us> blank time 1..20\n");
         printf("  stored setting read at start: %d (1 = found, 0/-1 = not found, -2 = no store)\n", tlv_read);
-        printf("  core 1: %lu loops, %lu ns per loop, PA pulled (reverse) %lu x, PB pulled (forward) %lu x, clock %lu MHz\n",
-               (unsigned long)dbg_loops, (unsigned long)dbg_ns, (unsigned long)dbg_rev, (unsigned long)dbg_fwd,
+        printf("  core 1: fast path %lu loops, %lu ns per loop, slow path entered %lu x, PA pulled (reverse) %lu x, clock %lu MHz\n",
+               (unsigned long)dbg_loops, (unsigned long)dbg_ns, (unsigned long)dbg_slow, (unsigned long)dbg_rev,
                (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
         printf("  last reverse pull: lines low %04lx (PB.PA), pulled %04lx\n",
                (unsigned long)dbg_last_low, (unsigned long)dbg_last_own);
