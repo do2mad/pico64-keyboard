@@ -2,15 +2,27 @@
 
 Pico64 Keyboard. Neueste Version zuerst.
 
-## Neu (noch ohne Release) / Unreleased
+## v0.14.0 – 2026-11-29
 
 ### Deutsch
 
+- **Beide Richtungen (ab Werk an):** Manche Programme fragen die Tastatur „rückwärts“ ab – Port B als Ausgang (Zeilen auf Low), Port A lesen. Bisher sahen sie keine Tasten von App, Bluetooth-Tastatur oder CBM2 Keyboard (die echte Tastatur ging). Jetzt zieht der Pico auch die passenden Spalten. Beispiel: **Bruce Lee** (F3/F5/F7 im Titelbild gingen bisher nur mit der echten Tastatur). Getestet am echten C64 mit Bruce Lee, BASIC, dem Menü der **1541 Ultimate-II+**, echten Joysticks und Bluetooth-Gamepads in beiden Ports.
+- Schneller Pfad für Kern 1: Das Ultimate-Menü liest die Zeilen im nächsten Buszyklus nach dem Setzen der Spalten – die volle Logik für beide Richtungen läuft deshalb nur, wenn wirklich eine Rückwärtsabfrage erkannt wird.
+- Konsole: `!r` zeigt den Stand, `!r0` schaltet aus (Notaus), `!r1` wieder ein – wird gespeichert.
+- **Einstellungen in einem eigenen Flash-Sektor:** Beide Richtungen und die **USB-Ausgabe** (RESTORE + F-Taste / `!u`) werden dort gespeichert. Der bisher genutzte Bluetooth-Speicher (TLV) hat eigene kleine Einstellungen in Tests nicht behalten.
+- Doku: GND auf der Platine V2 ist Pin 18 (alle GND-Pins des Pico sind verbunden).
 - **KiCad-Projekt der Platine V2** in `hardware/kicad/` (KiCad 10, mit allen Symbolen, Footprints und 3D-Modellen im Projektordner). **Hardware-Lizenz jetzt CC BY-SA 4.0** (vorher CC BY-NC-SA 4.0) – offene Hardware nach der Open-Source-Hardware-Definition. Die frühere Platine V1 ist durch V2 ersetzt und nicht mehr im Repo.
+- Danke für die Analyse der Rückwärtsabfrage, die als Rückmeldung aus dem Forum kam.
 
 ### English
 
+- **Both directions (on by default):** some programs scan the keyboard "the other way round" – port B as output (rows low), port A read. They did not see keys from the app, Bluetooth keyboards or the CBM2 Keyboard (the real keyboard worked). Now the Pico also pulls the matching columns. Example: **Bruce Lee** (F3/F5/F7 on the title screen only worked with the real keyboard). Tested on a real C64 with Bruce Lee, BASIC, the **1541 Ultimate-II+** menu, real joysticks and Bluetooth gamepads in both ports.
+- Fast path for core 1: the Ultimate menu reads the rows in the bus cycle right after selecting the columns – so the full both-directions logic only runs when a reverse scan is actually detected.
+- Console: `!r` shows the state, `!r0` switches it off (emergency off), `!r1` on again – stored.
+- **Settings in a flash sector of their own:** both directions and the **USB output** (RESTORE + F key / `!u`) are stored there. The Bluetooth store (TLV) used before did not keep small settings of our own in tests.
+- Docs: GND on the V2 PCB is pin 18 (all GND pins of the Pico are connected).
 - **KiCad project of PCB V2** in `hardware/kicad/` (KiCad 10, with all symbols, footprints and 3D models inside the project folder). **Hardware licence now CC BY-SA 4.0** (was CC BY-NC-SA 4.0) – open hardware according to the Open Source Hardware Definition. The earlier PCB V1 is replaced by V2 and no longer in the repository.
+- Thanks for the analysis of the reverse scan, which came as feedback from the forum.
 
 ## v0.13.1 – 2026-11-07
 

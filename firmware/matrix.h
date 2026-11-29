@@ -51,7 +51,7 @@ void matrix_apply(const kb_state_t *s);     // publish a new keyboard state
 void matrix_release_all(void);
 void matrix_set_joystick(uint8_t port1, uint8_t port2);   // JOY_* bits, 0 = released
 
-// TEST: "both directions" (also reverse scans: PB driven, PA read), stored setting
+// "Both directions" (also reverse scans: PB driven, PA read), on by default, stored
 bool matrix_bidir(void);
 /** Console: "!r" status, "!r0"/"!r1" off/on (restarts), "!rt<us>" blank time. */
 bool matrix_bidir_command(const char *cmd, size_t len);

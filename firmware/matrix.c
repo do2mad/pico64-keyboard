@@ -18,17 +18,22 @@
 // output value 0). They are never driven HIGH, so the real keyboard, joysticks
 // and the CIA can stay connected in parallel.
 //
-// "Both directions" (on by default, console !r0 / !r1, stored). Some
-// programs scan the other way round - port B as outputs, port A read (e.g. Bruce Lee).
-// Then core 1 also watches PB0..7 and pulls the PA columns of the pressed keys whose
-// row is low (second table "rev"). Rules (proposed by another Claude, thanks):
+// "Both directions" (since 0.14.0, on by default; console !r0 / !r1, stored in settings.c).
+// Some programs scan the other way round - port B as outputs, port A read (e.g. Bruce Lee:
+// all rows low, read the columns to see which columns hold a key). Then core 1 also pulls
+// the PA columns of the pressed keys whose row is low (second table "rev"). Tested on a
+// real C64 with Bruce Lee, BASIC and the 1541 Ultimate-II+ menu. Rules (the idea came from
+// another Claude, thanks):
 //   - only lines pulled low by somebody else count as source (own lines masked out,
 //     otherwise column and row would keep each other low),
-//   - a line just released is ignored for a blank time (it takes the CIA pull-up a moment
-//     to pull it back up; otherwise its remaining low would count as a foreign source),
-//   - one step only (no chains over several keys), never take over a line that is
-//     already held low by somebody else,
-//   - the joystick lines (port 1 PB0..4, port 2 PA0..4) are handled by core 1 too.
+//   - a line just released by us is not a source for a blank time (the CIA pull-up needs
+//     a moment) - but it may be pulled again at once,
+//   - one step only (no chains over several keys).
+// Timing: the 1541 Ultimate menu reads the rows in the bus cycle right after selecting the
+// columns ("*col = 0; if (*row != 0xFF)"). Loops of 280 ns and more made it skip lines, so
+// core 1 runs a FAST path (like normal mode, ~200 ns) and switches to the full both-
+// directions logic (SLOW path) only when a row stays low from outside for ~1.5 us (a
+// reverse scan) or a joystick is active; back to the fast path once all is quiet.
 //
 // USB keyboard mode (no C64): core 1 scans the real C64 keyboard itself - one
 // PA column after the other is pulled low, the PB rows are read with the
@@ -54,18 +59,15 @@
 // fwd: PB rows to pull for every PA value; rev: PA columns to pull for every PB value
 // (rev only used with "both directions"). Placed in RAM, 256-byte aligned.
 typedef struct { uint8_t fwd[256]; uint8_t rev[256]; } tables_t;
-// (test8 tried SCRATCH_X for loop and tables: no gain - 606 ns per loop instead of 567.
-// The loop was simply long. Everything stays in normal RAM.)
-#define CORE1_DATA(name)
-static tables_t tables[2] __attribute__((aligned(256))) CORE1_DATA("tables");
-static tables_t *volatile active_table CORE1_DATA("vars") = &tables[0];
+static tables_t tables[2] __attribute__((aligned(256)));
+static tables_t *volatile active_table = &tables[0];
 
 #define BLANK_US_DEF    2
 static uint8_t joy2;                    // joystick port 2 bits (for switching back to normal mode)
-static volatile uint32_t joy_lines CORE1_DATA("vars");       // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
-static volatile uint32_t blank_us CORE1_DATA("vars") = BLANK_US_DEF;
-// diagnostics (TEST): written by core 1, printed by "!r"
-static volatile uint32_t dbg_loops, dbg_ns, dbg_slow, dbg_rev, dbg_fwd, dbg_last_low, dbg_last_own;
+static volatile uint32_t joy_lines;       // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
+static volatile uint32_t blank_us = BLANK_US_DEF;
+// diagnostics: written by core 1 (both directions), printed by "!r"
+static volatile uint32_t dbg_loops, dbg_ns, dbg_slow, dbg_rev, dbg_last_low, dbg_last_own;
 
 static kb_state_t current_kb;   // last keyboard state (core 0 only)
 static uint8_t joy1;            // joystick port 1 bits, part of every table entry
@@ -77,10 +79,10 @@ static kb_state_t        scan_state;
 static volatile bool     c64_seen;          // a running C64 pulls PA lines low
 
 // Core 1 in C64 mode. Normal: watch PA, pull PB (fwd table). With "both directions"
-// (TEST, bidir_act) also watch PB and pull PA (rev table), see above. The mode can be
+// (bidir_act) also watch PB and pull PA (rev table), see above. The mode can be
 // switched at any time (bidir_req, set by core 0): core 1 then releases all its lines
 // and starts over in the other mode.
-static volatile bool bidir_req CORE1_DATA("vars"), bidir_act CORE1_DATA("vars");
+static volatile bool bidir_req, bidir_act;
 
 static void __not_in_flash_func(core1_main)(void) {
     // Allow core 0 to pause this core while it writes the flash (Bluetooth
@@ -156,7 +158,6 @@ static void __not_in_flash_func(core1_main)(void) {
                     sio_hw->gpio_oe_set = (want_b & ~own_b) << PIN_PB_BASE;
                     sio_hw->gpio_oe_clr = rel << PIN_PB_BASE;
                     if (rel) { blank_b |= rel; blank_n = blank_steps; }
-                    if (want_b & ~own_b & ~joy_b) dbg_fwd++;
                     own_b = want_b;
                     keep_b = ~(own_b | blank_b);
                 }
@@ -248,7 +249,7 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
     // "!rt<us>" blank time in microseconds (1..20, not stored)
     if (len < 2 || cmd[0] != '!' || (cmd[1] != 'r' && cmd[1] != 'R')) return false;
     if (len == 2) {
-        printf("both directions (reverse scan, TEST): %s (core 1: %s), blank time %lu us\n",
+        printf("both directions (reverse scans): %s (core 1: %s), blank time %lu us\n",
                bidir_req ? "on" : "off", bidir_act ? "on" : "off", (unsigned long)blank_us);
         printf("  !r1 on (default) / !r0 off (at once, stored), !rt<us> blank time 1..20\n");
         printf("  stored setting: %s\n", settings_get().bidir ? "on" : "off");

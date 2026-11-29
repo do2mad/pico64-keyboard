@@ -19,8 +19,12 @@ Originaltastatur und Joysticks funktionieren weiter.
 ## Funktionen
 
 - Bildet die komplette 8×8-Tastaturmatrix plus RESTORE nach – beliebig viele Tasten gleichzeitig
-- Reagiert in etwa 70 ns auf jede Spalte, die der C64 auswählt (Kern 1 arbeitet mit einer
+- Reagiert sehr schnell auf jede Spalte, die der C64 auswählt (Kern 1 arbeitet mit einer
   Tabelle aus dem RAM) – auch Programme, die mehrere Spalten gleichzeitig abfragen, funktionieren
+- **Beide Richtungen** (ab 0.14.0, ab Werk an): auch Programme, die die Tastatur „rückwärts“
+  abfragen (Zeilen treiben, Spalten lesen), sehen die Tasten von App, Bluetooth-Tastatur und
+  CBM2 Keyboard – z. B. **Bruce Lee** (F3/F5/F7 im Titelbild). Getestet mit Bruce Lee, BASIC und dem
+  Menü der **1541 Ultimate-II+**. Notaus in der USB-Konsole: `!r0` (wird gespeichert)
 - Derselbe Bluetooth-LE-Dienst wie die BT-64-/Blue-64-Firmware mit BLE-Tastaturdienst –
   die Blue-64-Keyboard-App funktioniert unverändert (der Pico heißt dort **Pico64**)
 - Texte und kurze BASIC-Listings aus der App tippen lassen (Textbausteine)
@@ -36,7 +40,7 @@ Originaltastatur und Joysticks funktionieren weiter.
 
 ## Stand
 
-**v0.13.1 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
+**v0.14.0 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
 Bluetooth-Tastaturen, Gamepads und dem CBM2 Keyboard getestet. **Platine V2** mit dem Pico oben
 drauf (aufgelötet oder gesteckt) und der Buchse für das CBM2 Keyboard – KiCad-Projekt,
 Gerber-Dateien, Stückliste und Fotos in [hardware/](hardware/README.de.md). Bluetooth-Tastatur und
@@ -154,7 +158,10 @@ Terminal mit 115200 Baud öffnen, z. B. auf dem Mac `screen /dev/tty.usbmodem* 1
   Tastenzustand und jeder an die Matrix angelegte Zustand mit Zeitstempel, dazu das Verbindungsintervall.
 - `!s` Status (App, Tastaturen, Gamepads, Joystick-Ports), `!p` Tastaturbelegung umschalten,
   `!b` Suche nach neuen Bluetooth-Geräten an/aus, `!x` alle gekoppelten Tastaturen/Gamepads vergessen,
-  `!u` USB-Tastatur-Modus (siehe oben).
+  `!u` USB-Tastatur-Modus (siehe oben), `!r` beide Richtungen (Status, `!r0` aus / `!r1` an,
+  wird gespeichert).
+- Die Startmeldung erscheint nur, wenn das Terminal schon beim Einschalten verbunden ist –
+  den aktuellen Stand zeigen jederzeit `!s` und `!r`.
 
 ## Sicherheit
 

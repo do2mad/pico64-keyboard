@@ -19,8 +19,12 @@ The original keyboard and both joysticks keep working.
 ## Features
 
 - Emulates the complete 8×8 keyboard matrix plus RESTORE – any number of keys at the same time
-- Reacts within about 70 ns to every column the C64 selects (core 1 runs a lookup table from RAM),
+- Reacts very fast to every column the C64 selects (core 1 runs a lookup table from RAM),
   so programs that scan several columns at once work too
+- **Both directions** (from 0.14.0, on by default): programs that scan the keyboard "the other
+  way round" (drive the rows, read the columns) also see the keys from the app, Bluetooth keyboards
+  and the CBM2 Keyboard – e.g. **Bruce Lee** (F3/F5/F7 on the title screen). Tested with Bruce Lee,
+  BASIC and the **1541 Ultimate-II+** menu. Emergency off in the USB console: `!r0` (stored)
 - Same Bluetooth LE service as the BT-64 / Blue-64 firmware with the BLE keyboard service –
   the Blue-64 Keyboard app works unchanged (the Pico shows up as **Pico64**)
 - Type text and short BASIC listings from the app (snippets)
@@ -36,7 +40,7 @@ The original keyboard and both joysticks keep working.
 
 ## Status
 
-**v0.13.1 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
+**v0.14.0 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
 keyboards, gamepads and the CBM2 Keyboard. **PCB V2** with the Pico on top (soldered or plugged in)
 and the socket for the CBM2 Keyboard – KiCad project, Gerber files, parts list and photos in
 [hardware/](hardware/). Bluetooth keyboard and gamepad support still needs testing with more devices.
@@ -153,7 +157,9 @@ terminal with 115200 baud, e.g. `screen /dev/tty.usbmodem* 115200` on a Mac.
   and every state applied to the matrix, with timestamps, plus the connection interval.
 - `!s` status (app, keyboards, gamepads, joystick ports), `!p` switch keyboard mapping,
   `!b` search for new Bluetooth devices on/off, `!x` forget all paired keyboards / gamepads,
-  `!u` USB keyboard mode (see above).
+  `!u` USB keyboard mode (see above), `!r` both directions (status, `!r0` off / `!r1` on, stored).
+- The start-up message only shows if the terminal is already connected at power-on – `!s` and
+  `!r` show the current state at any time.
 
 ## Safety
 
