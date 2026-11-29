@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 // Pin assignment (only GP0..GP22 are 5 V tolerant and free on the Pico 2 W;
 // GP26..GP28 are ADC pins and NOT 5 V tolerant - never connect C64 lines there)
@@ -49,6 +50,11 @@ const kb_state_t *matrix_virtual(void);     // USB mode: keys from app / Bluetoo
 void matrix_apply(const kb_state_t *s);     // publish a new keyboard state
 void matrix_release_all(void);
 void matrix_set_joystick(uint8_t port1, uint8_t port2);   // JOY_* bits, 0 = released
+
+// TEST: "both directions" (also reverse scans: PB driven, PA read), stored setting
+bool matrix_bidir(void);
+/** Console: "!r" status, "!r0"/"!r1" off/on (restarts), "!rt<us>" blank time. */
+bool matrix_bidir_command(const char *cmd, size_t len);
 
 static inline void kb_press(kb_state_t *s, uint8_t col, uint8_t row) {
     s->cols[col & 7] |= (uint8_t)(1u << (row & 7));

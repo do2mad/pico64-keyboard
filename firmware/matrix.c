@@ -18,6 +18,18 @@
 // output value 0). They are never driven HIGH, so the real keyboard, joysticks
 // and the CIA can stay connected in parallel.
 //
+// Optional (TEST, off by default, console !r1 / !r0, stored): "both directions". Some
+// programs scan the other way round - port B as outputs, port A read (e.g. Bruce Lee).
+// Then core 1 also watches PB0..7 and pulls the PA columns of the pressed keys whose
+// row is low (second table "rev"). Rules (proposed by another Claude, thanks):
+//   - only lines pulled low by somebody else count as source (own lines masked out,
+//     otherwise column and row would keep each other low),
+//   - a line just released is ignored for a blank time (it takes the CIA pull-up a moment
+//     to pull it back up; otherwise its remaining low would count as a foreign source),
+//   - one step only (no chains over several keys), never take over a line that is
+//     already held low by somebody else,
+//   - the joystick lines (port 1 PB0..4, port 2 PA0..4) are handled by core 1 too.
+//
 // USB keyboard mode (no C64): core 1 scans the real C64 keyboard itself - one
 // PA column after the other is pulled low, the PB rows are read with the
 // Pico's pull-ups. The result is turned into USB key presses (usb_mode.c).
@@ -34,11 +46,22 @@
 #include "hardware/structs/sio.h"
 #include "hardware/sync.h"
 #include "hardware/timer.h"
+#include "hardware/watchdog.h"
+#include "btstack_tlv.h"
+#include <stdio.h>
 
-// Two lookup tables (row mask for every PA value); core 0 fills the inactive
-// one and then switches the pointer. Placed in RAM, 256-byte aligned.
-static uint8_t tables[2][256] __attribute__((aligned(256)));
-static uint8_t *volatile active_table = tables[0];
+// Two sets of lookup tables; core 0 fills the inactive one and then switches the pointer.
+// fwd: PB rows to pull for every PA value; rev: PA columns to pull for every PB value
+// (rev only used with "both directions"). Placed in RAM, 256-byte aligned.
+typedef struct { uint8_t fwd[256]; uint8_t rev[256]; } tables_t;
+static tables_t tables[2] __attribute__((aligned(256)));
+static tables_t *volatile active_table = &tables[0];
+
+#define TLV_BIDIR       0x50363452u    // 'P64R': 1 = both directions
+#define BLANK_US_DEF    2
+static bool bidir;                      // fixed at start (changing it reboots)
+static volatile uint32_t joy_lines;     // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
+static volatile uint32_t blank_us = BLANK_US_DEF;
 
 static kb_state_t current_kb;   // last keyboard state (core 0 only)
 static uint8_t joy1;            // joystick port 1 bits, part of every table entry
@@ -56,13 +79,37 @@ static void __not_in_flash_func(core1_main)(void) {
 
     uint32_t current = 0;
     for (;;) {
-        const uint8_t *t = active_table;
+        const uint8_t *t = active_table->fwd;
         uint32_t pa = (sio_hw->gpio_in >> PIN_PA_BASE) & 0xFFu;
         uint32_t want = t[pa];
         if (want != current) {
             sio_hw->gpio_oe_set = (want & ~current) << PIN_PB_BASE;   // pull low
             sio_hw->gpio_oe_clr = (current & ~want) << PIN_PB_BASE;   // release
             current = want;
+        }
+    }
+}
+
+// "Both directions" (TEST): bits 0..7 = PA = GP0..7, bits 8..15 = PB = GP8..15
+static void __not_in_flash_func(core1_bidir)(void) {
+    flash_safe_execute_core_init();
+
+    uint32_t own = 0, blank = 0, blank_until = 0;
+    for (;;) {
+        const tables_t *t = active_table;
+        uint32_t low = ~sio_hw->gpio_in & 0xFFFFu;
+        uint32_t now = timer_hw->timerawl;
+        if (blank && (int32_t)(now - blank_until) >= 0) blank = 0;
+        uint32_t joy = joy_lines;
+        uint32_t ext = (low & ~own & ~blank) | joy;              // low lines of other sources
+        uint32_t want = ((uint32_t)t->fwd[ext & 0xFFu] << 8) | t->rev[(ext >> 8) & 0xFFu];
+        want = (want & ~(low & ~own)) | joy;                     // never take over a foreign low line
+        if (want != own) {
+            uint32_t rel = own & ~want;
+            sio_hw->gpio_oe_set = want & ~own;                   // pull low
+            sio_hw->gpio_oe_clr = rel;                           // release
+            if (rel) { blank |= rel; blank_until = now + blank_us; }
+            own = want;
         }
     }
 }
@@ -78,12 +125,18 @@ static void init_open_drain(uint pin, bool hysteresis) {
 }
 
 static void build_table(void) {
-    uint8_t *t = (active_table == tables[0]) ? tables[1] : tables[0];
+    tables_t *t = (active_table == &tables[0]) ? &tables[1] : &tables[0];
     for (uint32_t pa = 0; pa < 256; pa++) {
-        uint8_t rows = joy1;
+        uint8_t rows = bidir ? 0 : joy1;          // both directions: joysticks via joy_lines
         for (uint32_t col = 0; col < 8; col++)
             if (!(pa & (1u << col))) rows |= current_kb.cols[col];   // column active = low
-        t[pa] = rows;
+        t->fwd[pa] = rows;
+    }
+    for (uint32_t pb = 0; pb < 256; pb++) {       // rows low -> columns of the pressed keys
+        uint8_t cols = 0;
+        for (uint32_t col = 0; col < 8; col++)
+            if (current_kb.cols[col] & (uint8_t)~pb) cols |= (uint8_t)(1u << col);
+        t->rev[pb] = cols;
     }
     __dmb();
     active_table = t;
@@ -96,13 +149,58 @@ void matrix_init(void) {
     }
     init_open_drain(PIN_RESTORE, false);
 
-    for (int i = 0; i < 256; i++) tables[0][i] = tables[1][i] = 0;
-    active_table = tables[0];
+    memset(tables, 0, sizeof(tables));
+    active_table = &tables[0];
+}
+
+static bool bidir_stored(void) {
+    const btstack_tlv_t *tlv; void *ctx;
+    btstack_tlv_get_instance(&tlv, &ctx);
+    uint8_t v = 0;
+    return tlv && tlv->get_tag(ctx, TLV_BIDIR, &v, 1) == 1 && v == 1;
 }
 
 void matrix_start_c64(void) {
     usb_mode = false;
-    multicore_launch_core1(core1_main);
+    bidir = bidir_stored();
+    build_table();
+    multicore_launch_core1(bidir ? core1_bidir : core1_main);
+}
+
+bool matrix_bidir(void) { return bidir; }
+
+bool matrix_bidir_command(const char *cmd, size_t len) {
+    // "!r" status, "!r0" / "!r1" both directions off / on (stored, restarts),
+    // "!rt<us>" blank time in microseconds (1..20, not stored)
+    if (len < 2 || cmd[0] != '!' || (cmd[1] != 'r' && cmd[1] != 'R')) return false;
+    if (len == 2) {
+        printf("both directions (reverse scan, TEST): %s, blank time %lu us\n",
+               bidir ? "on" : "off", (unsigned long)blank_us);
+        printf("  !r1 on / !r0 off (stored, the Pico restarts), !rt<us> blank time 1..20\n");
+        return true;
+    }
+    if (len == 3 && (cmd[2] == '0' || cmd[2] == '1')) {
+        uint8_t v = (uint8_t)(cmd[2] - '0');
+        const btstack_tlv_t *tlv; void *ctx;
+        btstack_tlv_get_instance(&tlv, &ctx);
+        if (tlv) tlv->store_tag(ctx, TLV_BIDIR, &v, 1);
+        printf("both directions %s - restarting\n", v ? "on" : "off");
+        sleep_ms(100);
+        watchdog_reboot(0, 0, 10);
+        for (;;) tight_loop_contents();
+    }
+    if (len >= 4 && (cmd[2] == 't' || cmd[2] == 'T')) {
+        unsigned v = 0;
+        for (size_t i = 3; i < len; i++) {
+            if (cmd[i] < '0' || cmd[i] > '9') return false;
+            v = v * 10 + (unsigned)(cmd[i] - '0');
+        }
+        if (v < 1 || v > 20) { printf("blank time 1..20 us\n"); return true; }
+        blank_us = v;
+        printf("blank time %u us\n", v);
+        return true;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -213,6 +311,11 @@ void matrix_set_joystick(uint8_t port1, uint8_t port2) {
     if (usb_mode) return;        // no joystick ports without a C64
     port1 &= 0x1F;
     port2 &= 0x1F;
+    if (bidir) {                 // core 1 pulls all lines itself
+        joy1 = port1;
+        joy_lines = (uint32_t)port2 | ((uint32_t)port1 << 8);
+        return;
+    }
     if (port1 != joy1) {
         joy1 = port1;
         build_table();
