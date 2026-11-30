@@ -7,13 +7,18 @@
 //   GP19 (pin 25)  A13 of a kernal switch
 //   GP20 (pin 26)  A14
 //   GP21 (pin 27)  A15
+//   GP22 (pin 29)  EXROM (expansion port pin 9) for the hard reset: EXROM low, RESET pulse, EXROM
+//                  released EXROM_EXTRA_MS after RESET. The kernal then does not see a "CBM80" in RAM
+//                  at $8004 (programs that survive a reset) and starts BASIC. Like the "EXROM reset"
+//                  of Sven Petersen's keyboard firmware (EXROM 300 ms longer low than RESET).
 // All open drain like the C64 itself: pulled low or released (never driven to 5 V), GP18..22 are
 // 5 V tolerant. The kernal switch needs its own pull-ups on A13..A15 (most have them).
 // Kernal n (1..8): bits of n-1, a set bit pulls its line low - kernal 1 = all lines high.
 //
 // Keys (only those the Pico64 types itself: app, Bluetooth keyboard, CBM2 Keyboard, C64 Keyboard
-// Pico): CTRL + C= + 1..8 = kernal 1..8 (lines set, then RESET), CTRL + C= + R = RESET only. While
-// CTRL and C= are held, 1..8 and R do not reach the C64. The chosen kernal is stored and set right
+// Pico): CTRL + C= + 1..8 = kernal 1..8 (lines set, then RESET), CTRL + C= + R = RESET only,
+// CTRL + C= + H = hard reset (with EXROM). While CTRL and C= are held, 1..8, R and H do not reach
+// the C64. The chosen kernal is stored and set right
 // at power-on, before the C64's own power-on reset ends.
 
 #include "c64ctl.h"
@@ -27,6 +32,8 @@
 
 #define PIN_RESET   18
 #define PIN_A13     19
+#define PIN_EXROM   22
+#define EXROM_EXTRA_MS 300
 #define RESET_MS_DEF 250
 #define RESET_MS_MIN 20
 #define RESET_MS_MAX 3000
@@ -41,19 +48,21 @@ static const uint8_t digit_pos[8][2] = {   // 1..8: { column, row }
 };
 #define K_COL_R 2
 #define K_ROW_R 1
+#define K_COL_H 3
+#define K_ROW_H 5
 
 static bool on;
 static uint8_t kernal;                 // 0..7
 static uint16_t reset_ms = RESET_MS_DEF;
 static bool resetting;
 static uint8_t prev_held;             // bit 0..7 = digit 1..8 held before
-static bool prev_r;
+static bool prev_r, prev_h;
 
 static bool held(const kb_state_t *s, int col, int row) { return s->cols[col] & (1u << row); }
 static void release(kb_state_t *s);
 
 static void lines_off(void) {
-    for (uint p = PIN_RESET; p <= PIN_A13 + 2; p++) gpio_set_dir(p, GPIO_IN);
+    for (uint p = PIN_RESET; p <= PIN_EXROM; p++) gpio_set_dir(p, GPIO_IN);
 }
 
 static void set_kernal_lines(void) {
@@ -61,19 +70,31 @@ static void set_kernal_lines(void) {
         gpio_set_dir(PIN_A13 + b, (kernal >> b) & 1 ? GPIO_OUT : GPIO_IN);   // set bit = low
 }
 
-static int64_t reset_end(alarm_id_t id, void *data) {
+static int64_t exrom_end(alarm_id_t id, void *data) {
     (void)id; (void)data;
-    gpio_set_dir(PIN_RESET, GPIO_IN);
+    gpio_set_dir(PIN_EXROM, GPIO_IN);
     resetting = false;
     return 0;
 }
 
-static void reset_pulse(void) {
+static int64_t reset_end(alarm_id_t id, void *data) {
+    (void)id;
+    gpio_set_dir(PIN_RESET, GPIO_IN);
+    if (data) {                           // hard reset: EXROM stays low a little longer
+        if (add_alarm_in_ms(EXROM_EXTRA_MS, exrom_end, NULL, true) < 0) exrom_end(0, NULL);
+        return 0;
+    }
+    resetting = false;
+    return 0;
+}
+
+static void reset_pulse(bool hard) {
     if (resetting) return;
     resetting = true;
+    if (hard) gpio_set_dir(PIN_EXROM, GPIO_OUT);     // EXROM low first
     gpio_set_dir(PIN_RESET, GPIO_OUT);
-    if (add_alarm_in_ms(reset_ms, reset_end, NULL, true) < 0) reset_end(0, NULL);
-    printf("C64 reset (%u ms)\n", reset_ms);
+    if (add_alarm_in_ms(reset_ms, reset_end, hard ? (void *)1 : NULL, true) < 0) reset_end(0, hard ? (void *)1 : NULL);
+    printf("C64 %s (%u ms%s)\n", hard ? "hard reset" : "reset", reset_ms, hard ? ", EXROM +300 ms" : "");
 }
 
 static void load(void) {
@@ -92,7 +113,7 @@ static bool save(void) {
 }
 
 void c64ctl_init(void) {
-    for (uint p = PIN_RESET; p <= PIN_A13 + 2; p++) {
+    for (uint p = PIN_RESET; p <= PIN_EXROM; p++) {
         gpio_init(p);                     // input, output value 0 = open drain
         gpio_disable_pulls(p);
     }
@@ -104,13 +125,12 @@ static void choose_kernal(int k) {
     kernal = (uint8_t)k;
     set_kernal_lines();
     printf("kernal %d%s\n", k + 1, save() ? "" : " (NOT stored)");
-    reset_pulse();
+    reset_pulse(false);
 }
 
 void c64ctl_filter(kb_state_t *s) {
-    if (!on) { prev_held = 0; prev_r = false; return; }
-    if (!held(s, K_COL_CTRL, K_ROW_CTRL) || !held(s, K_COL_CMDR, K_ROW_CMDR)) {
-        prev_held = 0; prev_r = false;
+    if (!on || !held(s, K_COL_CTRL, K_ROW_CTRL) || !held(s, K_COL_CMDR, K_ROW_CMDR)) {
+        prev_held = 0; prev_r = prev_h = false;
         return;
     }
     uint8_t now = 0;
@@ -121,9 +141,13 @@ void c64ctl_filter(kb_state_t *s) {
     prev_held = now;
     bool r_fresh = r && !prev_r;
     prev_r = r;
+    bool h = held(s, K_COL_H, K_ROW_H);
+    bool h_fresh = h && !prev_h;
+    prev_h = h;
     for (int i = 0; i < 8; i++)
         if (fresh & (1u << i)) { choose_kernal(i); break; }
-    if (r_fresh) reset_pulse();
+    if (r_fresh) reset_pulse(false);
+    if (h_fresh) reset_pulse(true);
     release(s);
 }
 
@@ -131,14 +155,15 @@ void c64ctl_filter(kb_state_t *s) {
 static void release(kb_state_t *s) {
     for (int i = 0; i < 8; i++) s->cols[digit_pos[i][0]] &= (uint8_t)~(1u << digit_pos[i][1]);
     s->cols[K_COL_R] &= (uint8_t)~(1u << K_ROW_R);
+    s->cols[K_COL_H] &= (uint8_t)~(1u << K_ROW_H);
 }
 
 static void status(void) {
     printf("kernal switch / reset: %s, kernal %d (A13 %s, A14 %s, A15 %s), reset %u ms\n",
            on ? "on" : "off (pins released)", kernal + 1,
            kernal & 1 ? "low" : "high", kernal & 2 ? "low" : "high", kernal & 4 ? "low" : "high", reset_ms);
-    printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15 - keys CTRL + C= + 1..8 / R\n");
-    printf("  !k1 on / !k0 off (stored), !kn<1..8> kernal, !kr reset, !kt<ms> reset length %d..%d\n",
+    printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM - keys CTRL + C= + 1..8 / R / H\n");
+    printf("  !k1 on / !k0 off (stored), !kn<1..8> kernal, !kr reset, !kh hard reset, !kt<ms> reset length %d..%d\n",
            RESET_MS_MIN, RESET_MS_MAX);
 }
 
@@ -152,9 +177,10 @@ bool c64ctl_command(const char *cmd, size_t len) {
         printf("kernal switch / reset %s%s\n", on ? "on" : "off", save() ? " - stored" : " (NOT stored)");
         return true;
     }
-    if (!on && (a == 'n' || a == 'r')) { printf("switched off - !k1 switches it on\n"); return true; }
+    if (!on && (a == 'n' || a == 'r' || a == 'h')) { printf("switched off - !k1 switches it on\n"); return true; }
     if (a == 'n' && len == 4 && cmd[3] >= '1' && cmd[3] <= '8') { choose_kernal(cmd[3] - '1'); return true; }
-    if (a == 'r' && len == 3) { reset_pulse(); return true; }
+    if (a == 'r' && len == 3) { reset_pulse(false); return true; }
+    if (a == 'h' && len == 3) { reset_pulse(true); return true; }
     if (a == 't' && len > 3) {
         int ms = atoi(cmd + 3);
         if (ms < RESET_MS_MIN || ms > RESET_MS_MAX) { printf("reset length %d..%d ms\n", RESET_MS_MIN, RESET_MS_MAX); return true; }
