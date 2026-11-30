@@ -30,6 +30,7 @@
 #include <uni.h>
 
 #include "matrix.h"
+#include "c64ctl.h"
 #include "keys.h"
 #include "joystick.h"
 #include "input_bt.h"
@@ -38,7 +39,7 @@
 #include "usb_mode.h"
 #include "wire.h"
 
-#define PICO64_VERSION  "0.14.1"
+#define PICO64_VERSION  "0.15.0-test1"
 #define CONSOLE_POLL_MS 20
 
 static btstack_timer_source_t console_timer;
@@ -61,6 +62,7 @@ static bool handle_command(void) {
     if (is_cmd("!x")) { input_bt_forget_all();      return true; }
     if (usb_mode_command(line, line_len))           return true;
     if (matrix_bidir_command(line, line_len))       return true;
+    if (c64ctl_command(line, line_len))             return true;
     return false;
 }
 
@@ -94,6 +96,7 @@ static void console_poll(btstack_timer_source_t *ts) {
 
 int main(void) {
     matrix_init();               // all C64 lines released first
+    c64ctl_init();               // kernal lines (if switched on) before the C64's reset ends
 
     if (cyw43_arch_init()) return -1;
 

@@ -40,6 +40,7 @@ add_executable(pico64
     main.c
     matrix.c
     settings.c
+    c64ctl.c
     keys.c
     keymap.c
     joystick.c

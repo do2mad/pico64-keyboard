@@ -58,6 +58,7 @@
 #include "hardware/structs/m33.h"
 #include <assert.h>
 #include "settings.h"
+#include "c64ctl.h"
 #include <stdio.h>
 
 // Two sets of lookup tables; core 0 fills the inactive one and then switches the pointer.
@@ -382,6 +383,8 @@ const kb_state_t *matrix_virtual(void) { return &current_kb; }
 void matrix_apply(const kb_state_t *s) {
     current_kb = *s;
     if (usb_mode) return;        // app / Bluetooth keys go to USB (usb_mode.c)
+    c64ctl_filter(&current_kb);  // CTRL + C= + 1..8 / R: kernal switch, reset (off by default)
+    s = &current_kb;
     build_table();
     gpio_set_dir(PIN_RESTORE, s->restore ? GPIO_OUT : GPIO_IN);
 }

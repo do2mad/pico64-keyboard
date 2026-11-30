@@ -11,6 +11,9 @@
 typedef struct {
     uint8_t bidir;          // 1 = both directions (default), 0 = normal only
     uint8_t usb_out;        // USB keyboard output (usb_mode.c), SETTINGS_UNSET = default
+    uint8_t ctl_on;         // kernal switch / reset (c64ctl.c): 1 = on, else off (default)
+    uint8_t kernal;         // 0..7 = kernal 1..8, else 0
+    uint16_t reset_ms;      // reset pulse in ms, out of range = 250
 } settings_t;
 
 /** Settings from flash (defaults if never saved). */

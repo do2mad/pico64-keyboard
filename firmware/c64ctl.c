@@ -1,0 +1,167 @@
+// Pico64 Keyboard – C64 control: kernal switching (A13..A15) and RESET
+// Copyright (c) 2026 Martin Oswald (1MHz.de) - SPDX-License-Identifier: MIT
+//
+// Off by default (console !k1 switches it on, stored). While off, the pins are plain inputs and
+// have no influence at all. Free pins of the Pico64 PCB V2 (wires to the Pico's pins):
+//   GP18 (pin 24)  RESET of the C64      pulse low, length !kt<ms> (default 250 ms)
+//   GP19 (pin 25)  A13 of a kernal switch
+//   GP20 (pin 26)  A14
+//   GP21 (pin 27)  A15
+// All open drain like the C64 itself: pulled low or released (never driven to 5 V), GP18..22 are
+// 5 V tolerant. The kernal switch needs its own pull-ups on A13..A15 (most have them).
+// Kernal n (1..8): bits of n-1, a set bit pulls its line low - kernal 1 = all lines high.
+//
+// Keys (only those the Pico64 types itself: app, Bluetooth keyboard, CBM2 Keyboard, C64 Keyboard
+// Pico): CTRL + C= + 1..8 = kernal 1..8 (lines set, then RESET), CTRL + C= + R = RESET only. While
+// CTRL and C= are held, 1..8 and R do not reach the C64. The chosen kernal is stored and set right
+// at power-on, before the C64's own power-on reset ends.
+
+#include "c64ctl.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "pico/stdlib.h"
+#include "hardware/gpio.h"
+#include "settings.h"
+
+#define PIN_RESET   18
+#define PIN_A13     19
+#define RESET_MS_DEF 250
+#define RESET_MS_MIN 20
+#define RESET_MS_MAX 3000
+
+// C64 matrix (PA column, PB row)
+#define K_COL_CTRL 7
+#define K_ROW_CTRL 2
+#define K_COL_CMDR 7
+#define K_ROW_CMDR 5
+static const uint8_t digit_pos[8][2] = {   // 1..8: { column, row }
+    {7, 0}, {7, 3}, {1, 0}, {1, 3}, {2, 0}, {2, 3}, {3, 0}, {3, 3},
+};
+#define K_COL_R 2
+#define K_ROW_R 1
+
+static bool on;
+static uint8_t kernal;                 // 0..7
+static uint16_t reset_ms = RESET_MS_DEF;
+static bool resetting;
+static uint8_t prev_held;             // bit 0..7 = digit 1..8 held before
+static bool prev_r;
+
+static bool held(const kb_state_t *s, int col, int row) { return s->cols[col] & (1u << row); }
+static void release(kb_state_t *s);
+
+static void lines_off(void) {
+    for (uint p = PIN_RESET; p <= PIN_A13 + 2; p++) gpio_set_dir(p, GPIO_IN);
+}
+
+static void set_kernal_lines(void) {
+    for (int b = 0; b < 3; b++)
+        gpio_set_dir(PIN_A13 + b, (kernal >> b) & 1 ? GPIO_OUT : GPIO_IN);   // set bit = low
+}
+
+static int64_t reset_end(alarm_id_t id, void *data) {
+    (void)id; (void)data;
+    gpio_set_dir(PIN_RESET, GPIO_IN);
+    resetting = false;
+    return 0;
+}
+
+static void reset_pulse(void) {
+    if (resetting) return;
+    resetting = true;
+    gpio_set_dir(PIN_RESET, GPIO_OUT);
+    if (add_alarm_in_ms(reset_ms, reset_end, NULL, true) < 0) reset_end(0, NULL);
+    printf("C64 reset (%u ms)\n", reset_ms);
+}
+
+static void load(void) {
+    settings_t s = settings_get();
+    on = s.ctl_on == 1;
+    kernal = s.kernal < 8 ? s.kernal : 0;
+    reset_ms = (s.reset_ms >= RESET_MS_MIN && s.reset_ms <= RESET_MS_MAX) ? s.reset_ms : RESET_MS_DEF;
+}
+
+static bool save(void) {
+    settings_t s = settings_get();
+    s.ctl_on = on ? 1 : 0;
+    s.kernal = kernal;
+    s.reset_ms = reset_ms;
+    return settings_save(&s) == 0;
+}
+
+void c64ctl_init(void) {
+    for (uint p = PIN_RESET; p <= PIN_A13 + 2; p++) {
+        gpio_init(p);                     // input, output value 0 = open drain
+        gpio_disable_pulls(p);
+    }
+    load();
+    if (on) set_kernal_lines();
+}
+
+static void choose_kernal(int k) {
+    kernal = (uint8_t)k;
+    set_kernal_lines();
+    printf("kernal %d%s\n", k + 1, save() ? "" : " (NOT stored)");
+    reset_pulse();
+}
+
+void c64ctl_filter(kb_state_t *s) {
+    if (!on) { prev_held = 0; prev_r = false; return; }
+    if (!held(s, K_COL_CTRL, K_ROW_CTRL) || !held(s, K_COL_CMDR, K_ROW_CMDR)) {
+        prev_held = 0; prev_r = false;
+        return;
+    }
+    uint8_t now = 0;
+    for (int i = 0; i < 8; i++)
+        if (held(s, digit_pos[i][0], digit_pos[i][1])) now |= (uint8_t)(1u << i);
+    bool r = held(s, K_COL_R, K_ROW_R);
+    uint8_t fresh = now & ~prev_held;
+    prev_held = now;
+    bool r_fresh = r && !prev_r;
+    prev_r = r;
+    for (int i = 0; i < 8; i++)
+        if (fresh & (1u << i)) { choose_kernal(i); break; }
+    if (r_fresh) reset_pulse();
+    release(s);
+}
+
+// 1..8 and R do not go to the C64 while CTRL + C= are held
+static void release(kb_state_t *s) {
+    for (int i = 0; i < 8; i++) s->cols[digit_pos[i][0]] &= (uint8_t)~(1u << digit_pos[i][1]);
+    s->cols[K_COL_R] &= (uint8_t)~(1u << K_ROW_R);
+}
+
+static void status(void) {
+    printf("kernal switch / reset: %s, kernal %d (A13 %s, A14 %s, A15 %s), reset %u ms\n",
+           on ? "on" : "off (pins released)", kernal + 1,
+           kernal & 1 ? "low" : "high", kernal & 2 ? "low" : "high", kernal & 4 ? "low" : "high", reset_ms);
+    printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15 - keys CTRL + C= + 1..8 / R\n");
+    printf("  !k1 on / !k0 off (stored), !kn<1..8> kernal, !kr reset, !kt<ms> reset length %d..%d\n",
+           RESET_MS_MIN, RESET_MS_MAX);
+}
+
+bool c64ctl_command(const char *cmd, size_t len) {
+    if (len < 2 || cmd[0] != '!' || (cmd[1] != 'k' && cmd[1] != 'K')) return false;
+    char a = len > 2 ? (char)(cmd[2] | 0x20) : 0;
+    if (len == 2) { status(); return true; }
+    if (len == 3 && (a == '0' || a == '1')) {
+        on = a == '1';
+        if (on) set_kernal_lines(); else lines_off();
+        printf("kernal switch / reset %s%s\n", on ? "on" : "off", save() ? " - stored" : " (NOT stored)");
+        return true;
+    }
+    if (!on && (a == 'n' || a == 'r')) { printf("switched off - !k1 switches it on\n"); return true; }
+    if (a == 'n' && len == 4 && cmd[3] >= '1' && cmd[3] <= '8') { choose_kernal(cmd[3] - '1'); return true; }
+    if (a == 'r' && len == 3) { reset_pulse(); return true; }
+    if (a == 't' && len > 3) {
+        int ms = atoi(cmd + 3);
+        if (ms < RESET_MS_MIN || ms > RESET_MS_MAX) { printf("reset length %d..%d ms\n", RESET_MS_MIN, RESET_MS_MAX); return true; }
+        reset_ms = (uint16_t)ms;
+        printf("reset %u ms%s\n", reset_ms, save() ? " - stored" : " (NOT stored)");
+        return true;
+    }
+    status();
+    return true;
+}

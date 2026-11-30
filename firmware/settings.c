@@ -48,5 +48,5 @@ int settings_save(const settings_t *s) {
     int r = flash_safe_execute(do_write, page, 500);
     if (r != PICO_OK) return r;
     settings_t back = settings_get();
-    return (back.bidir == s->bidir && back.usb_out == s->usb_out) ? 0 : -100;
+    return memcmp(&back, s, sizeof(back)) == 0 ? 0 : -100;
 }
