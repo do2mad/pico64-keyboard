@@ -190,6 +190,8 @@ static void init_open_drain(uint pin, bool hysteresis) {
     gpio_set_dir(pin, GPIO_IN);  // released
 }
 
+static bool c64_running;            // core 1 runs the C64 matrix (flash write: release keys first)
+
 static void build_table(void) {
     tables_t *t = (active_table == &tables[0]) ? &tables[1] : &tables[0];
     for (uint32_t pa = 0; pa < 256; pa++) {
@@ -224,6 +226,7 @@ void matrix_start_c64(void) {
     usb_mode = false;
     bidir_req = bidir_act = settings_get().bidir;    // default: on
     build_table();
+    c64_running = true;
     multicore_launch_core1(core1_main);
 }
 
@@ -379,6 +382,29 @@ void matrix_scan_get(kb_state_t *out) {
 }
 
 const kb_state_t *matrix_virtual(void) { return &current_kb; }
+
+// Flash write: core 1 is paused for ~50 ms (flash_safe_execute) and its lines stay frozen. With keys
+// held that is a state that fits only the column being scanned just then - the C64 crashed (Martin,
+// 0.15.0-test11: CTRL + C= held while saving). So all keys are released first: core 1 switches to an
+// empty table within one loop (~200 ns), 50 us are plenty. Joysticks stay (they are static anyway).
+static kb_state_t flash_saved_kb;
+static bool flash_quiet;
+
+void matrix_flash_begin(void) {
+    if (usb_mode || flash_quiet || !c64_running) return;
+    flash_saved_kb = current_kb;
+    memset(&current_kb, 0, sizeof(current_kb));
+    build_table();
+    busy_wait_us(50);
+    flash_quiet = true;
+}
+
+void matrix_flash_end(void) {
+    if (!flash_quiet) return;
+    flash_quiet = false;
+    current_kb = flash_saved_kb;
+    build_table();
+}
 
 uint8_t matrix_own_rows(uint8_t pa) {
     const tables_t *t = active_table;

@@ -8,6 +8,7 @@
 // RAM, the keyboard lines keep their state for the ~50 ms of the sector erase).
 
 #include "settings.h"
+#include "matrix.h"
 
 #include <string.h>
 #include "pico/stdlib.h"
@@ -45,7 +46,9 @@ int settings_save(const settings_t *s) {
     memset(page, 0xFF, sizeof(page));
     stored_t st = { .magic = SETTINGS_MAGIC, .s = *s };
     memcpy(page, &st, sizeof(st));
+    matrix_flash_begin();                        // keys released while core 1 is paused
     int r = flash_safe_execute(do_write, page, 500);
+    matrix_flash_end();
     if (r != PICO_OK) return r;
     settings_t back = settings_get();
     return memcmp(&back, s, sizeof(back)) == 0 ? 0 : -100;
