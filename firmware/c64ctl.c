@@ -98,6 +98,7 @@ static rst_state_t rst_inj, rst_real;
 static bool on, real_on;
 static char pending_text[64];            // CTRL + C= + F3 / F5: typed when the keys are released
 static volatile bool text_pending;
+static volatile bool toggle_pending;     // CTRL + C= + F5: switched in c64ctl_poll, not inside the key handling
 static uint8_t kernal;                 // 0..7
 static uint16_t reset_ms = RESET_MS_DEF;
 static bool resetting;
@@ -111,12 +112,14 @@ static void set_kernal_lines(void) {
     for (int b = 0; b < 3; b++)
         gpio_set_dir(PIN_A13 + b, (kernal >> b) & 1 ? GPIO_IN : GPIO_OUT);   // 0 bit = low
     lines_driven = true;
+    printf("[c64ctl] kernal lines set: kernal %d\n", kernal + 1);
 }
 
 // switched off: keys, RESET and EXROM off; the kernal lines stay as they are until power-off
 static void switch_off(void) {
     gpio_set_dir(PIN_RESET, GPIO_IN);
     gpio_set_dir(PIN_EXROM, GPIO_IN);
+    printf("[c64ctl] off: RESET and EXROM released, kernal lines unchanged\n");
 }
 
 // switched on at run time: if the lines were free, the running kernal is kernal 8 (all high) -
@@ -184,6 +187,7 @@ static bool save(void) {
 }
 
 static void choose_kernal(int k);
+static void queue_text(const char *t);
 
 // ---------------------------------------------------------------------------
 // real C64 keyboard
@@ -250,6 +254,14 @@ static void sniff_start(void) {
 
 void c64ctl_poll(void) {
     static const char *const names[10] = { "1", "2", "3", "4", "5", "6", "7", "8", "R", "H" };
+    if (toggle_pending) {                // CTRL + C= + F5, done here like the console command
+        toggle_pending = false;
+        on = !on;
+        if (on) switch_on(); else switch_off();
+        bool ok = save();
+        printf("kernal switch / reset %s%s (CTRL + C= + F5)\n", on ? "on" : "off", ok ? " - stored" : " (NOT stored)");
+        queue_text(on ? "kernal/reset an" : "kernal/reset aus");
+    }
     // typed text (CTRL + C= + F3 / F5): only once all keys are released, else CTRL / C= change it
     if (text_pending && !keys_text_busy()) {
         const kb_state_t *v = matrix_virtual();
@@ -329,13 +341,7 @@ static void ctrl_cmdr_keys(kb_state_t *s) {
     uint8_t fresh = f & ~cf_prev;
     cf_prev = f;
     if (fresh & 1) info_text();
-    if (fresh & 2) {
-        on = !on;
-        if (on) switch_on(); else switch_off();
-        bool ok = save();
-        printf("kernal switch / reset %s%s (CTRL + C= + F5)\n", on ? "on" : "off", ok ? " - stored" : " (NOT stored)");
-        queue_text(on ? "kernal/reset an" : "kernal/reset aus");
-    }
+    if (fresh & 2) toggle_pending = true;
     if (cc) {                                          // F3 / F5 with CTRL + C= do not reach the C64
         s->cols[K_F3_COL] &= (uint8_t)~(1u << K_F3_ROW);
         s->cols[K_F5_COL] &= (uint8_t)~(1u << K_F5_ROW);
@@ -350,10 +356,21 @@ void c64ctl_filter(kb_state_t *s) {
         for (int i = 0; i < 8; i++) s->cols[digit_pos[i][0]] &= (uint8_t)~(1u << digit_pos[i][1]);
 }
 
+static void pin_state(void) {
+    static const char *const nm[5] = { "RESET", "A13", "A14", "A15", "EXROM" };
+    printf("  pins now:");
+    for (int i = 0; i < 5; i++) {
+        uint p = PIN_RESET + (uint)i;
+        printf(" %s=%s", nm[i], gpio_is_dir_out(p) ? "LOW(driven)" : (gpio_get(p) ? "high" : "low(ext)"));
+    }
+    printf("\n");
+}
+
 static void status(void) {
     printf("kernal switch / reset: %s, kernal %d (A13 %s, A14 %s, A15 %s), reset %u ms\n",
-           on ? "on" : "off (pins released)", kernal + 1,
+           on ? "on" : (lines_driven ? "off (kernal lines kept until power-off)" : "off (pins released)"), kernal + 1,
            kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
+    pin_state();
     printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM\n");
     printf("  RESTORE + 1..8 = kernal 1..8, RESTORE 1.5 s = reset, 3 s = hard reset\n");
     printf("  CTRL + C= + F3 = Pico64 info on the C64, CTRL + C= + F5 = this function on / off (app / BT keyboard)\n");
