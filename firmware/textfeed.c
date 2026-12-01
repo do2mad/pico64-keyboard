@@ -5,7 +5,7 @@
 //   lower-case letters  -> key unshifted  (upper case on the C64 default charset)
 //   upper-case letters  -> key + SHIFT
 //   digits, space and  / = ; * , @ : . - + " ! ? ] [ < > ) ( ' & % $ #  ^ (= pound)
-//   ~ret~ ~del~ ~inst~ ~home~ ~clr~ ~up~ ~dn~ ~ll~ ~rr~ ~f1~..~f8~ ~stop~ ~run~
+//   ~ret~ ~sret~ (SHIFT + RETURN: next line, not executed) ~del~ ~inst~ ~home~ ~clr~ ~up~ ~dn~ ~ll~ ~rr~ ~f1~..~f8~ ~stop~ ~run~
 //   ~pi~ ~arup~ ~arll~ ~lsh~ ~rsh~ ~cmdr~ ~ctrl~ ~rest~
 //   ~shft-psh~ ~shft-rel~ ~cmdr-psh~ ~cmdr-rel~ ~ctrl-psh~ ~ctrl-rel~   (held modifiers)
 // Unknown characters are skipped.
@@ -16,7 +16,7 @@
 typedef struct { const char *tok; int8_t col, row; uint8_t shift; } token_t;
 
 static const token_t tokens[] = {
-    {"~ret~",  0, 1, 0}, {"~del~",  0, 0, 0}, {"~inst~", 0, 0, 1},
+    {"~ret~",  0, 1, 0}, {"~sret~", 0, 1, 1}, {"~del~",  0, 0, 0}, {"~inst~", 0, 0, 1},
     {"~home~", 6, 3, 0}, {"~clr~",  6, 3, 1},
     {"~up~",   0, 7, 1}, {"~dn~",   0, 7, 0}, {"~ll~",   0, 2, 1}, {"~rr~", 0, 2, 0},
     {"~f1~",   0, 4, 0}, {"~f2~",   0, 4, 1}, {"~f3~",   0, 5, 0}, {"~f4~", 0, 5, 1},

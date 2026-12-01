@@ -322,7 +322,7 @@ static void do_action(int a) {
 static uint8_t cf_prev;                  // bit 0 F3, bit 1 F5 held before
 
 static void queue_text(const char *t) {
-    snprintf(pending_text, sizeof(pending_text), "%s", t);
+    snprintf(pending_text, sizeof(pending_text), "%s~sret~", t);   // SHIFT + RETURN: next line, no SYNTAX ERROR
     text_pending = true;
 }
 
