@@ -37,6 +37,7 @@
 #define PIN_EXROM   22
 #define EXROM_EXTRA_MS 300
 #define RESET_MS_DEF 250
+#define SWITCH_DELAY_MS 20     // kernal lines switch this long after RESET went low
 #define RESET_MS_MIN 20
 #define RESET_MS_MAX 3000
 
@@ -95,8 +96,22 @@ static void reset_pulse(bool hard) {
     resetting = true;
     if (hard) gpio_set_dir(PIN_EXROM, GPIO_OUT);     // EXROM low first
     gpio_set_dir(PIN_RESET, GPIO_OUT);
-    if (add_alarm_in_ms(reset_ms, reset_end, hard ? (void *)1 : NULL, true) < 0) reset_end(0, hard ? (void *)1 : NULL);
+    uint32_t ms = reset_ms < SWITCH_DELAY_MS + 20 ? SWITCH_DELAY_MS + 20 : reset_ms;   // room for the kernal switch
+    if (add_alarm_in_ms(ms, reset_end, hard ? (void *)1 : NULL, true) < 0) reset_end(0, hard ? (void *)1 : NULL);
     printf("C64 %s (%u ms%s)\n", hard ? "hard reset" : "reset", reset_ms, hard ? ", EXROM +300 ms" : "");
+}
+
+// Kernal switch: RESET low first, the kernal lines change only while the CPU is held in reset
+// (0.15.0-test3 switched first: for a few us the CPU ran code of the half-switched kernal and
+// could scribble into RAM - SpeedDOS / Dolphin DOS then always came up in their monitor until
+// power off / on).
+static uint8_t pending_kernal;
+
+static int64_t switch_lines(alarm_id_t id, void *data) {
+    (void)id; (void)data;
+    kernal = pending_kernal;
+    set_kernal_lines();
+    return 0;
 }
 
 static void load(void) {
@@ -124,10 +139,15 @@ void c64ctl_init(void) {
 }
 
 static void choose_kernal(int k) {
-    kernal = (uint8_t)k;
-    set_kernal_lines();
-    printf("kernal %d%s\n", k + 1, save() ? "" : " (NOT stored)");
-    reset_pulse(false);
+    if (resetting) return;
+    pending_kernal = (uint8_t)k;
+    uint8_t old = kernal;
+    kernal = pending_kernal;                            // store first (flash write pauses ~50 ms)
+    bool ok = save();
+    kernal = old;
+    reset_pulse(false);                                  // then RESET low
+    if (add_alarm_in_ms(SWITCH_DELAY_MS, switch_lines, NULL, true) < 0) switch_lines(0, NULL);
+    printf("kernal %d%s - lines switched while the C64 is held in reset\n", k + 1, ok ? "" : " (NOT stored)");
 }
 
 void c64ctl_filter(kb_state_t *s) {
