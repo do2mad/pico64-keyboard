@@ -34,13 +34,16 @@ The original keyboard and both joysticks keep working.
   [Bluepad32](https://github.com/ricardoquesada/bluepad32)) as **joystick in port 1 or 2**
 - App, keyboard and gamepads can be used at the same time; **two app devices** (e.g. iPhone and iPad) at once
 - **CBM-II keyboard** by cable or Bluetooth with the [CBM2 Keyboard](https://github.com/do2mad/cbm2-keyboard) adapter (from 0.13.1, socket J3 on the V2 PCB)
+- **Kernal switching and reset** (from 0.15.0, off by default): up to 8 kernals through A13–A15 of
+  a kernal switch, reset and hard reset (with EXROM) – with **RESTORE + 1 … 8** or holding RESTORE,
+  also on the **real C64 keyboard** (see [below](#kernal-switching-and-reset))
 - USB keyboard without a C64: the real C64 keyboard on a Mac, PC or MiSTer
 - USB console: every line you type in a terminal is typed on the C64, plus a key log for debugging
 - Powered by the C64, no extra power supply
 
 ## Status
 
-**v0.14.1 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
+**v0.15.0 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
 keyboards, gamepads and the CBM2 Keyboard. **PCB V2** with the Pico on top (soldered or plugged in)
 and the socket for the CBM2 Keyboard – KiCad project, Gerber files, parts list and photos in
 [hardware/](hardware/). Bluetooth keyboard and gamepad support still needs testing with more devices.
@@ -146,6 +149,37 @@ three-key combinations show a phantom key.
 
 In the USB console `!u` shows the mode, `!u0` … `!u4` choose the output.
 
+## Kernal switching and reset
+
+From 0.15.0 the Pico64 can drive a **kernal switch** (up to 8 kernals in one EPROM, e.g. a 27C512)
+and reset the C64. The function is **off by default** – the pins are then plain inputs and have no
+influence at all. Wiring: [docs/HARDWARE.md](docs/HARDWARE.md#kernal-switching-reset-and-hard-reset-from-0150).
+
+| Keys | Action |
+|---|---|
+| **RESTORE + 1 … 8** | choose kernal 1–8 (kernal *n* = *n*-th 8 KB block of the EPROM), then reset – stored |
+| **hold RESTORE 1.5 s**, then release | reset |
+| **hold RESTORE 3 s**, then release | **hard reset**: EXROM stays low a little longer, so the C64 also starts programs that "survive" a reset (CBM80 signature in RAM) cleanly into BASIC |
+| **CTRL + C= + F3** | the Pico64 types its info on the C64, e.g. `pico64 v0.15.0 beide richtungen an, kernal 3 an` |
+| **CTRL + C= + F5** | kernal switching / reset on or off (stored and shown) |
+
+- RESTORE + digit and holding RESTORE work from the **app, Bluetooth keyboards** (RESTORE = F9,
+  Page Up or Pause), the **CBM2 Keyboard, the C64 Keyboard Pico** and the **real C64 keyboard**. The
+  Pico64 watches the real keyboard (an extra PIO follows the C64's keyboard scan) and reads RESTORE
+  on its own line – so holding RESTORE always works, RESTORE + digit wherever the program scans the
+  keyboard normally (BASIC, almost all programs). On the real keyboard the digit is typed for a
+  moment, the reset follows at once; from the app and Bluetooth keyboards it is suppressed.
+- CTRL + C= + F3 / F5 only from the app, Bluetooth keyboards and the wireless / cable keyboards (on
+  the real keyboard F keys start functions with JiffyDOS & co.). With Sven's keyboard this matches its
+  CTRL + C= + F1 (the keyboard's info).
+- The kernal is only switched while the C64 is held in reset – the address lines never change while
+  it runs. Switching off (F5 / `!k0`) leaves them as they are until the C64 is switched off.
+- Console: `!k` status (with the state of the pins), `!k1` / `!k0` on / off, `!kn1` … `!kn8` kernal,
+  `!kr` reset, `!kh` hard reset, `!kt250` reset length in ms (20–3000), `!kk0` / `!kk1` real C64
+  keyboard off / on.
+- In **USB keyboard mode** (without a C64) RESTORE + F key still chooses the USB output – the kernal
+  function only works in the C64.
+
 ## USB console
 
 Connect the Pico via USB while it sits in the C64 (the diode protects both sides) and open a
@@ -157,7 +191,8 @@ terminal with 115200 baud, e.g. `screen /dev/tty.usbmodem* 115200` on a Mac.
   and every state applied to the matrix, with timestamps, plus the connection interval.
 - `!s` status (app, keyboards, gamepads, joystick ports), `!p` switch keyboard mapping,
   `!b` search for new Bluetooth devices on/off, `!x` forget all paired keyboards / gamepads,
-  `!u` USB keyboard mode (see above), `!r` both directions (status, `!r0` off / `!r1` on, stored).
+  `!u` USB keyboard mode (see above), `!r` both directions (status, `!r0` off / `!r1` on, stored),
+  `!k` kernal switching and reset (see above).
 - The start-up message only shows if the terminal is already connected at power-on – `!s` and
   `!r` show the current state at any time.
 

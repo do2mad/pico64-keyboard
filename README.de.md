@@ -34,13 +34,16 @@ Originaltastatur und Joysticks funktionieren weiter.
   [Bluepad32](https://github.com/ricardoquesada/bluepad32)) als **Joystick in Port 1 oder 2**
 - App, Tastatur und Gamepads gleichzeitig nutzbar; **zwei App-Geräte** (z. B. iPhone und iPad) zugleich
 - **CBM-II-Tastatur** per Kabel oder Bluetooth mit dem Adapter [CBM2 Keyboard](https://github.com/do2mad/cbm2-keyboard) (ab 0.13.1, Buchse J3 auf der Platine V2)
+- **Kernal-Umschaltung und Reset** (ab 0.15.0, ab Werk aus): bis zu 8 Kernals über A13–A15 eines
+  Kernal-Umschalters, Reset und Hard-Reset (mit EXROM) – mit **RESTORE + 1 … 8** bzw. RESTORE lange
+  halten, auch auf der **echten C64-Tastatur** (siehe [unten](#kernal-umschaltung-und-reset))
 - USB-Tastatur ohne C64: die echte C64-Tastatur am Mac, PC oder MiSTer
 - USB-Konsole: jede im Terminal eingegebene Zeile wird auf dem C64 getippt, dazu ein Tasten-Protokoll zur Fehlersuche
 - Stromversorgung aus dem C64
 
 ## Stand
 
-**v0.14.1 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
+**v0.15.0 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
 Bluetooth-Tastaturen, Gamepads und dem CBM2 Keyboard getestet. **Platine V2** mit dem Pico oben
 drauf (aufgelötet oder gesteckt) und der Buchse für das CBM2 Keyboard – KiCad-Projekt,
 Gerber-Dateien, Stückliste und Fotos in [hardware/](hardware/README.de.md). Bluetooth-Tastatur und
@@ -147,6 +150,37 @@ Dreier-Kombinationen erscheint deshalb eine Phantomtaste.
 
 In der USB-Konsole zeigt `!u` den Modus, `!u0` … `!u4` wählen die Ausgabe.
 
+## Kernal-Umschaltung und Reset
+
+Ab 0.15.0 kann der Pico64 einen **Kernal-Umschalter** (bis zu 8 Kernals in einem EPROM, z. B.
+27C512) bedienen und den C64 zurücksetzen. Die Funktion ist **ab Werk aus** – die Pins sind dann
+reine Eingänge und haben keinerlei Einfluss. Anschluss: [docs/HARDWARE.de.md](docs/HARDWARE.de.md#kernal-umschaltung-reset-und-hard-reset-ab-0150).
+
+| Tasten | Wirkung |
+|---|---|
+| **RESTORE + 1 … 8** | Kernal 1–8 wählen (Kernal *n* = *n*-ter 8-KB-Block im EPROM), danach Reset – wird gespeichert |
+| **RESTORE 1,5 s halten**, dann loslassen | Reset |
+| **RESTORE 3 s halten**, dann loslassen | **Hard-Reset**: EXROM bleibt dabei länger Low, der C64 startet auch Programme, die einen Reset „überleben“ (Kennung CBM80 im RAM), sauber ins BASIC |
+| **CTRL + C= + F3** | der Pico64 tippt seine Info auf den C64, z. B. `pico64 v0.15.0 beide richtungen an, kernal 3 an` |
+| **CTRL + C= + F5** | Kernal-Umschaltung / Reset an oder aus (wird gespeichert und angezeigt) |
+
+- RESTORE + Ziffer und RESTORE lange halten gehen über **App, Bluetooth-Tastatur** (RESTORE = F9,
+  Bild auf oder Pause), **CBM2 Keyboard, C64 Keyboard Pico** und die **echte C64-Tastatur**. Die
+  echte Tastatur liest der Pico64 mit (eine zusätzliche PIO beobachtet die Tastaturabfrage des C64),
+  RESTORE direkt an seiner Leitung – lang halten geht deshalb immer, RESTORE + Ziffer dort, wo das
+  Programm die Tastatur normal abfragt (BASIC, fast alle Programme). Auf der echten Tastatur wird die
+  Ziffer kurz mitgetippt, der Reset folgt sofort; bei App und Bluetooth-Tastatur wird sie unterdrückt.
+- CTRL + C= + F3 / F5 nur über App, Bluetooth-Tastatur und die Funk-/Kabel-Tastaturen (auf der echten
+  Tastatur lösen F-Tasten bei JiffyDOS & Co. Funktionen aus). Mit Svens Tastatur passt das zu deren
+  CTRL + C= + F1 (Info der Tastatur).
+- Der Kernal wird nur gewechselt, während der C64 im Reset steht – die Adressleitungen ändern sich nie
+  im laufenden Betrieb. Ausschalten (F5 / `!k0`) lässt sie stehen, bis der C64 ausgeschaltet wird.
+- Konsole: `!k` Status (mit dem Zustand der Pins), `!k1` / `!k0` an / aus, `!kn1` … `!kn8` Kernal,
+  `!kr` Reset, `!kh` Hard-Reset, `!kt250` Reset-Länge in ms (20–3000), `!kk0` / `!kk1` echte
+  C64-Tastatur aus / an.
+- Im **USB-Tastatur-Modus** (ohne C64) wählt RESTORE + F-Taste weiterhin die USB-Ausgabe – die
+  Kernal-Funktion arbeitet nur im C64.
+
 ## USB-Konsole
 
 Pico per USB anschließen, während er im C64 steckt (die Diode schützt beide Seiten), und ein
@@ -159,7 +193,7 @@ Terminal mit 115200 Baud öffnen, z. B. auf dem Mac `screen /dev/tty.usbmodem* 1
 - `!s` Status (App, Tastaturen, Gamepads, Joystick-Ports), `!p` Tastaturbelegung umschalten,
   `!b` Suche nach neuen Bluetooth-Geräten an/aus, `!x` alle gekoppelten Tastaturen/Gamepads vergessen,
   `!u` USB-Tastatur-Modus (siehe oben), `!r` beide Richtungen (Status, `!r0` aus / `!r1` an,
-  wird gespeichert).
+  wird gespeichert), `!k` Kernal-Umschaltung und Reset (siehe oben).
 - Die Startmeldung erscheint nur, wenn das Terminal schon beim Einschalten verbunden ist –
   den aktuellen Stand zeigen jederzeit `!s` und `!r`.
 

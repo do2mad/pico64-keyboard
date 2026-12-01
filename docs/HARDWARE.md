@@ -93,6 +93,27 @@ connected with a 4-pin JST-XH cable, wired 1:1:
 Protocol: see [PROTOCOL.md](PROTOCOL.md#cable-input-cbm2-keyboard). Firmware 0.13.1 or newer.
 On a perfboard adapter you can add the same socket.
 
+### Kernal switching, reset and hard reset (from 0.15.0)
+
+Free pins of the Pico 2 W, not brought out on the V2 PCB – wires straight to the Pico's pins. All
+**open drain** like the C64 itself: pulled low or released, never driven to 5 V. GP18–GP22 are 5 V
+tolerant.
+
+| Pico | GPIO | Signal | on the C64 |
+|---|---|---|---|
+| pin 24 | GP18 | **RESET** | e.g. user port pin 3 or expansion port pin C |
+| pin 25 | GP19 | **A13** | kernal switch |
+| pin 26 | GP20 | **A14** | kernal switch |
+| pin 27 | GP21 | **A15** | kernal switch |
+| pin 29 | GP22 | **EXROM** | expansion port **pin 9** (top row) |
+
+- The **kernal switch needs its own pull-ups** on A13–A15 (most have them).
+- **Kernal *n* = *n*-th 8 KB block of the EPROM**: kernal 1 = A13–A15 low, kernal 8 = all released (high).
+- **Finding EXROM on the expansion port:** top row pins 1–22, pins 1 and 22 = GND, pins 2 and 3 = +5 V –
+  count from the side with +5 V on contacts 2/3 to the 9th contact. Without a cartridge it reads about 5 V.
+- Off by default (`!k1` or CTRL + C= + F5 switches it on) – operation see the [README](../README.md#kernal-switching-and-reset).
+- Idea for a later PCB: bring GP18–GP22 out to a pin header.
+
 ### Why these resistors
 
 All 17 resistors are **100 Ω**.
@@ -159,11 +180,11 @@ the CBM2 Keyboard. 47 × 68 mm.
 
 ## Known limitations / ideas
 
-- **Reverse scanning:** a few programs drive PB and read PA. The firmware does not emulate that
-  (yet); it could be added with a second table and the PA pins as open-drain outputs.
 - **Pairing / allow list:** like the BT-64 extension, anyone in range can connect with the app.
 - **Joystick in the app:** the joystick emulation is there (used by gamepads) – a joystick view
   in the app would be almost free.
 - **While pairing:** when a new Bluetooth device is paired, the Pico writes the key to flash and
-  core 1 pauses for some milliseconds – keys held at that moment can briefly show up wrong.
+  core 1 pauses for some milliseconds – keys held at that moment can briefly show up wrong. (When
+  saving its own settings the firmware releases all keys first from 0.15.0 – held keys had crashed
+  the C64 there.)
 - **Paddles / mouse:** not supported (they need the analogue POT lines, which are not on CN1).

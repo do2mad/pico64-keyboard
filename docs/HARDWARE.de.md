@@ -97,6 +97,27 @@ mit einem 4-poligen JST-XH-Kabel angeschlossen, 1:1 verdrahtet:
 Protokoll: siehe [PROTOCOL.de.md](PROTOCOL.de.md#kabeleingang-cbm2-keyboard). Firmware ab 0.13.1.
 Bei einem Adapter auf Lochraster lässt sich dieselbe Buchse nachrüsten.
 
+### Kernal-Umschaltung, Reset und Hard-Reset (ab 0.15.0)
+
+Freie Pins des Pico 2 W, auf der Platine V2 nicht herausgeführt – Drähte direkt an die Pins des Pico.
+Alle **Open Drain** wie beim C64 selbst: auf Low gezogen oder frei, nie aktiv 5 V. GP18–GP22 sind
+5-V-tolerant.
+
+| Pico | GPIO | Signal | am C64 |
+|---|---|---|---|
+| Pin 24 | GP18 | **RESET** | z. B. User-Port Pin 3 oder Expansion-Port Pin C |
+| Pin 25 | GP19 | **A13** | Kernal-Umschalter |
+| Pin 26 | GP20 | **A14** | Kernal-Umschalter |
+| Pin 27 | GP21 | **A15** | Kernal-Umschalter |
+| Pin 29 | GP22 | **EXROM** | Expansion-Port **Pin 9** (obere Reihe) |
+
+- Der **Kernal-Umschalter braucht eigene Pull-ups** auf A13–A15 (die meisten haben sie).
+- **Kernal *n* = *n*-ter 8-KB-Block im EPROM**: Kernal 1 = A13–A15 Low, Kernal 8 = alle frei (High).
+- **EXROM am Expansion-Port finden:** obere Reihe Pin 1–22, Pin 1 und 22 = GND, Pin 2 und 3 = +5 V –
+  von der Seite mit +5 V auf Kontakt 2/3 bis zum 9. Kontakt zählen. Ohne Modul misst man dort etwa 5 V.
+- Ab Werk aus (`!k1` bzw. CTRL + C= + F5 schaltet ein) – Bedienung siehe [README](../README.de.md#kernal-umschaltung-und-reset).
+- Idee für eine spätere Platine: GP18–GP22 auf eine Stiftleiste führen.
+
 ### Warum diese Widerstände
 
 Alle 17 Widerstände sind **100 Ω**.
@@ -163,13 +184,12 @@ Leisten gesteckt, dazu die JST-XH-Buchse J3 für das CBM2 Keyboard. 47 × 68 mm.
 
 ## Bekannte Einschränkungen / Ideen
 
-- **Umgekehrte Abfrage:** Einige wenige Programme treiben PB und lesen PA. Das bildet die Firmware
-  (noch) nicht nach; es ginge mit einer zweiten Tabelle und den PA-Pins als Open-Drain-Ausgänge.
 - **Kopplung / Erlaubnisliste:** Wie bei der BT-64-Erweiterung kann sich jeder in Reichweite mit
   der App verbinden.
 - **Joystick in der App:** Die Joystick-Nachbildung ist da (Gamepads nutzen sie) – eine
   Joystick-Ansicht in der App wäre fast geschenkt.
 - **Beim Koppeln:** Wird ein neues Bluetooth-Gerät gekoppelt, schreibt der Pico den Schlüssel in
   den Flash, und Kern 1 pausiert einige Millisekunden – in diesem Moment gehaltene Tasten können
-  kurz falsch ankommen.
+  kurz falsch ankommen. (Beim Speichern eigener Einstellungen gibt die Firmware ab 0.15.0 vorher alle
+  Tasten frei – gehaltene Tasten hatten dabei den C64 zum Absturz gebracht.)
 - **Paddles / Maus:** nicht unterstützt (sie brauchen die analogen POT-Leitungen, die nicht an CN1 liegen).

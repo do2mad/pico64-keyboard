@@ -30,7 +30,7 @@ Oder die Erweiterung „Raspberry Pi Pico“ für VS Code nehmen, die alles inst
 | Datei | Inhalt |
 |---|---|
 | `matrix.c/.h` | Pinbelegung, Schleife auf Kern 1 (läuft aus dem Scratch-RAM von Kern 1), Tabellen (beide Richtungen: eine Schleife, PA und PB als 16-Bit-Wort), Open-Drain-Ausgänge, Joystick-Leitungen |
-| `settings.c/.h` | Einstellungen (beide Richtungen, USB-Ausgabe) in einem eigenen Flash-Sektor unter der Bluetooth-Flash-Bank |
+| `settings.c/.h` | Einstellungen (beide Richtungen, USB-Ausgabe, Kernal/Reset) in einem eigenen Flash-Sektor unter der Bluetooth-Flash-Bank; vor dem Schreiben werden alle Tasten freigegeben |
 | `keys.c/.h` | Tasten-Verwaltung: führt App, Tastaturen, Gamepad-Tasten und Kabeleingang zusammen, Haltezeiten, Tastenlog |
 | `ble_service.c/.h` | BLE-Dienst für die App (GATT, Advertising), LED |
 | `input_bt.c/.h` | Bluepad32-Plattform: Bluetooth-Tastaturen und Gamepads, Port-Zuordnung |
@@ -38,6 +38,8 @@ Oder die Erweiterung „Raspberry Pi Pico“ für VS Code nehmen, die alles inst
 | `joystick.c/.h` | Joystick-Ports 1 und 2, Mindesthaltezeit |
 | `textfeed.c/.h` | tippt Text in BT-64-Makrosyntax (`~ret~`, `~clr~`, `~f1~` …) |
 | `wire.c/.h` | Kabeleingang vom CBM2 Keyboard (UART an GP17) |
+| `c64ctl.c/.h`, `c64ctl.pio` | Kernal-Umschaltung (A13–A15), Reset und Hard-Reset (EXROM) an GP18–22; RESTORE-Tasten; die PIO liest die Tastaturabfrage des C64 mit (echte C64-Tastatur) |
+| `version.h` | Firmware-Version |
 | `usb_kbd.c/.h` | USB-Gerät: serielle Konsole (CDC) und Tastatur (HID) |
 | `usb_mode.c/.h` | USB-Tastatur ohne C64: fragt die echte C64-Tastatur ab |
 | `main.c` | Start, Erkennung des Betriebsmodus, USB-Konsole |

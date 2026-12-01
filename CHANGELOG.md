@@ -2,6 +2,28 @@
 
 Pico64 Keyboard. Neueste Version zuerst.
 
+## v0.15.0 – 2026-12-02
+
+### Deutsch
+
+- **Kernal-Umschaltung und Reset** (ab Werk aus, `!k1` oder CTRL + C= + F5): A13–A15 eines Kernal-Umschalters an GP19–21, RESET an GP18, EXROM an GP22 (Expansion-Port Pin 9), alles Open Drain. **RESTORE + 1 … 8** wählt Kernal 1–8 (Kernal *n* = *n*-ter 8-KB-Block im EPROM), **RESTORE 1,5 s** = Reset, **RESTORE 3 s** = Hard-Reset mit EXROM (für Programme, die einen Reset überleben). Der Kernal wechselt nur, während der C64 im Reset steht. Gewählter Kernal wird gespeichert und beim Einschalten sofort gesetzt.
+- Auch von der **echten C64-Tastatur**: eine PIO liest die Tastaturabfrage des C64 mit, RESTORE wird an seiner Leitung gelesen (`!kk0` schaltet das ab).
+- **CTRL + C= + F3** tippt die Info des Pico64 (Version, beide Richtungen, Kernal), **CTRL + C= + F5** schaltet die Kernal-Funktion an/aus – über App, Bluetooth-Tastatur und die Funk-/Kabel-Tastaturen.
+- Getippte Meldungen enden mit SHIFT + RETURN: der Cursor steht danach am Anfang der nächsten Zeile, ohne SYNTAX ERROR (neues Textfeed-Token `~sret~`).
+- **Behoben:** Speichern einer Einstellung (z. B. `!r0`, USB-Ausgabe) bei gehaltenen Tasten konnte den C64 zum Absturz bringen – Kern 1 steht dabei ~50 ms still. Jetzt werden vorher alle Tasten freigegeben.
+- `!rt` (Sperrzeit) wirkt sofort.
+- Konsole: `!k`, `!k1`/`!k0`, `!kn1`…`!kn8`, `!kr`, `!kh`, `!kt<ms>`, `!kk1`/`!kk0`.
+
+### English
+
+- **Kernal switching and reset** (off by default, `!k1` or CTRL + C= + F5): A13–A15 of a kernal switch on GP19–21, RESET on GP18, EXROM on GP22 (expansion port pin 9), all open drain. **RESTORE + 1 … 8** chooses kernal 1–8 (kernal *n* = *n*-th 8 KB block of the EPROM), **RESTORE 1.5 s** = reset, **RESTORE 3 s** = hard reset with EXROM (for programs that survive a reset). The kernal only changes while the C64 is held in reset. The chosen kernal is stored and set right at power-on.
+- Also from the **real C64 keyboard**: a PIO follows the C64's keyboard scan, RESTORE is read on its own line (`!kk0` switches that off).
+- **CTRL + C= + F3** types the Pico64's info (version, both directions, kernal), **CTRL + C= + F5** switches the kernal function on/off – from the app, Bluetooth keyboards and the wireless / cable keyboards.
+- Typed messages end with SHIFT + RETURN: the cursor then stands at the start of the next line, no SYNTAX ERROR (new text feed token `~sret~`).
+- **Fixed:** saving a setting (e.g. `!r0`, USB output) while keys were held could crash the C64 – core 1 stops for ~50 ms. Now all keys are released first.
+- `!rt` (blank time) applies at once.
+- Console: `!k`, `!k1`/`!k0`, `!kn1`…`!kn8`, `!kr`, `!kh`, `!kt<ms>`, `!kk1`/`!kk0`.
+
 ## v0.14.1 – 2026-11-29
 
 ### Deutsch
