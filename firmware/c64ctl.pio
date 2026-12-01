@@ -1,0 +1,24 @@
+; Pico64 Keyboard – watch the C64's own keyboard scan (for CTRL + C= + 1..8 / R / H on the
+; real C64 keyboard, c64ctl.c). Only reads pins, never drives them.
+; SPDX-License-Identifier: MIT
+;
+; in_base = GP0: PA0..7 (columns, GP0..7) and PB0..7 (rows, GP8..15). Shift left, no autopush.
+; Y = last PA value. On a change of PA it waits 16 cycles (1.6 us at 10 MHz: the rows settle
+; through the key contacts) and pushes PA | PB << 8. Push without blocking - when core 0 is
+; late, samples are dropped, the scan repeats 60 times a second anyway.
+
+.program c64_sniff
+.wrap_target
+top:
+    mov isr, null
+    in pins, 8              ; ISR = PA
+    mov x, isr
+    jmp x!=y changed
+    jmp top
+changed:
+    mov y, x
+    nop [15]
+    mov isr, null
+    in pins, 16             ; PA, PB
+    push noblock
+.wrap

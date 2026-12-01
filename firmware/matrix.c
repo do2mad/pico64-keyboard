@@ -380,6 +380,13 @@ void matrix_scan_get(kb_state_t *out) {
 
 const kb_state_t *matrix_virtual(void) { return &current_kb; }
 
+uint8_t matrix_own_rows(uint8_t pa) {
+    const tables_t *t = active_table;
+    uint8_t r = t->fwd[pa];
+    if (bidir_req) r |= (uint8_t)(joy_lines >> 8);   // both directions: joystick 1 not in fwd
+    return r;
+}
+
 void matrix_apply(const kb_state_t *s) {
     current_kb = *s;
     if (usb_mode) return;        // app / Bluetooth keys go to USB (usb_mode.c)

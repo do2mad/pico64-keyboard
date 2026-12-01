@@ -66,7 +66,10 @@ target_link_libraries(pico64
     tinyusb_device       # USB console + USB keyboard mode (usb_kbd.c)
     pico_unique_id
     hardware_uart
+    hardware_pio
 )
+
+pico_generate_pio_header(pico64 ${CMAKE_CURRENT_LIST_DIR}/c64ctl.pio)
 
 pico_btstack_make_gatt_header(pico64 PRIVATE "${CMAKE_CURRENT_LIST_DIR}/pico64.gatt")
 

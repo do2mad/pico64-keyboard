@@ -39,7 +39,7 @@
 #include "usb_mode.h"
 #include "wire.h"
 
-#define PICO64_VERSION  "0.15.0-test4"
+#define PICO64_VERSION  "0.15.0-test5"
 #define CONSOLE_POLL_MS 20
 
 static btstack_timer_source_t console_timer;
@@ -90,6 +90,7 @@ static void console_poll(btstack_timer_source_t *ts) {
             line[line_len++] = (char)c;
         }
     }
+    c64ctl_poll();               // keys seen on the real C64 keyboard (kernal switch / reset)
     btstack_run_loop_set_timer(ts, CONSOLE_POLL_MS);
     btstack_run_loop_add_timer(ts);
 }
@@ -112,7 +113,7 @@ int main(void) {
     stdio_init_all();
 
     if (usb_keyboard) matrix_start_usb();
-    else              matrix_start_c64();
+    else            { matrix_start_c64(); c64ctl_start(); }
     printf("Pico64 Keyboard v" PICO64_VERSION " starting (%s)\n",
            usb_keyboard ? "USB keyboard, no C64" : (matrix_bidir() ? "C64, both directions" : "C64, normal scan only (!r1 = both directions)"));
     usb_mode_start(usb_keyboard);

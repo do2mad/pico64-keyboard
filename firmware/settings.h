@@ -14,6 +14,7 @@ typedef struct {
     uint8_t ctl_on;         // kernal switch / reset (c64ctl.c): 1 = on, else off (default)
     uint8_t kernal;         // 0..7 = kernal 1..8, else 0
     uint16_t reset_ms;      // reset pulse in ms, out of range = 250
+    uint8_t ctl_real;       // 0 = keys only from app / Bluetooth / cable, else also the real C64 keyboard (default)
 } settings_t;
 
 /** Settings from flash (defaults if never saved). */

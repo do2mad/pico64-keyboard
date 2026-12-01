@@ -48,6 +48,7 @@ bool matrix_c64_seen(void);                 // USB mode: a C64 started scanning
 void matrix_scan_get(kb_state_t *out);      // USB mode: debounced real keyboard
 const kb_state_t *matrix_virtual(void);     // USB mode: keys from app / Bluetooth
 void matrix_apply(const kb_state_t *s);     // publish a new keyboard state
+uint8_t matrix_own_rows(uint8_t pa);        // PB rows the Pico pulls for this PA value (keys, joystick 1)
 void matrix_release_all(void);
 void matrix_set_joystick(uint8_t port1, uint8_t port2);   // JOY_* bits, 0 = released
 
