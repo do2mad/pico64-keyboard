@@ -9,8 +9,8 @@
 
 /** Right after matrix_init(): if switched on, set the kernal lines at once. */
 void c64ctl_init(void);
-/** Called with every new keyboard state (C64 mode): CTRL + C= + 1..8 / R / H are acted on and
- *  removed from the state, so they do not reach the C64. */
+/** Called with every new keyboard state (C64 mode): RESTORE + F1..F8 / RESTORE held are acted on;
+ *  the F key does not reach the C64 while RESTORE is held. */
 void c64ctl_filter(kb_state_t *s);
 /** C64 mode, after core 1 runs: start watching the real keyboard scan (PIO). */
 void c64ctl_start(void);
