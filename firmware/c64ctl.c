@@ -13,7 +13,9 @@
 //                  of Sven Petersen's keyboard firmware (EXROM 300 ms longer low than RESET).
 // All open drain like the C64 itself: pulled low or released (never driven to 5 V), GP18..22 are
 // 5 V tolerant. The kernal switch needs its own pull-ups on A13..A15 (most have them).
-// Kernal n (1..8): bits of n-1, a set bit pulls its line low - kernal 1 = all lines high.
+// Kernal n (1..8) = EPROM bank n-1: A13..A15 = bits of n-1, a 0 bit pulls its line low - kernal 1 =
+// all three lines low (the first 8 KB of the EPROM), kernal 8 = all released (high by the pull-ups).
+// (0.15.0-test1/2 had it the other way round - Martin's EPROM: kernal 1 at the start.)
 //
 // Keys (only those the Pico64 types itself: app, Bluetooth keyboard, CBM2 Keyboard, C64 Keyboard
 // Pico): CTRL + C= + 1..8 = kernal 1..8 (lines set, then RESET), CTRL + C= + R = RESET only,
@@ -67,7 +69,7 @@ static void lines_off(void) {
 
 static void set_kernal_lines(void) {
     for (int b = 0; b < 3; b++)
-        gpio_set_dir(PIN_A13 + b, (kernal >> b) & 1 ? GPIO_OUT : GPIO_IN);   // set bit = low
+        gpio_set_dir(PIN_A13 + b, (kernal >> b) & 1 ? GPIO_IN : GPIO_OUT);   // 0 bit = low
 }
 
 static int64_t exrom_end(alarm_id_t id, void *data) {
@@ -161,7 +163,7 @@ static void release(kb_state_t *s) {
 static void status(void) {
     printf("kernal switch / reset: %s, kernal %d (A13 %s, A14 %s, A15 %s), reset %u ms\n",
            on ? "on" : "off (pins released)", kernal + 1,
-           kernal & 1 ? "low" : "high", kernal & 2 ? "low" : "high", kernal & 4 ? "low" : "high", reset_ms);
+           kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
     printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM - keys CTRL + C= + 1..8 / R / H\n");
     printf("  !k1 on / !k0 off (stored), !kn<1..8> kernal, !kr reset, !kh hard reset, !kt<ms> reset length %d..%d\n",
            RESET_MS_MIN, RESET_MS_MAX);
