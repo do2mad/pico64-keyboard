@@ -103,13 +103,26 @@ static uint16_t reset_ms = RESET_MS_DEF;
 static bool resetting;
 
 
-static void lines_off(void) {
-    for (uint p = PIN_RESET; p <= PIN_EXROM; p++) gpio_set_dir(p, GPIO_IN);
-}
+// The kernal lines never change while the C64 runs - only at power-on and inside a reset
+// (0.15.0-test9 released them when switched off: with pull-ups that is kernal 8, the C64 crashed).
+static bool lines_driven;               // A13..A15 are set by us (since power-on or a kernal switch)
 
 static void set_kernal_lines(void) {
     for (int b = 0; b < 3; b++)
         gpio_set_dir(PIN_A13 + b, (kernal >> b) & 1 ? GPIO_IN : GPIO_OUT);   // 0 bit = low
+    lines_driven = true;
+}
+
+// switched off: keys, RESET and EXROM off; the kernal lines stay as they are until power-off
+static void switch_off(void) {
+    gpio_set_dir(PIN_RESET, GPIO_IN);
+    gpio_set_dir(PIN_EXROM, GPIO_IN);
+}
+
+// switched on at run time: if the lines were free, the running kernal is kernal 8 (all high) -
+// that is what we remember, the lines stay free until a kernal is chosen
+static void switch_on(void) {
+    if (!lines_driven) kernal = 7;
 }
 
 static int64_t exrom_end(alarm_id_t id, void *data) {
@@ -264,7 +277,7 @@ void c64ctl_init(void) {
         gpio_disable_pulls(p);
     }
     load();
-    if (on) set_kernal_lines();
+    if (on) set_kernal_lines();        // power-on: the C64's own reset is still running
 }
 
 static void choose_kernal(int k) {
@@ -318,7 +331,7 @@ static void ctrl_cmdr_keys(kb_state_t *s) {
     if (fresh & 1) info_text();
     if (fresh & 2) {
         on = !on;
-        if (on) set_kernal_lines(); else lines_off();
+        if (on) switch_on(); else switch_off();
         bool ok = save();
         printf("kernal switch / reset %s%s (CTRL + C= + F5)\n", on ? "on" : "off", ok ? " - stored" : " (NOT stored)");
         queue_text(on ? "kernal/reset an" : "kernal/reset aus");
@@ -360,8 +373,10 @@ bool c64ctl_command(const char *cmd, size_t len) {
         return true;
     }
     if (len == 3 && (a == '0' || a == '1')) {
+        bool was = on;
         on = a == '1';
-        if (on) set_kernal_lines(); else lines_off();
+        if (on && !was) switch_on();
+        if (!on) switch_off();
         printf("kernal switch / reset %s%s\n", on ? "on" : "off", save() ? " - stored" : " (NOT stored)");
         return true;
     }
