@@ -19,18 +19,18 @@
 //
 // The chosen kernal is stored and set right at power-on, before the C64's own power-on reset ends.
 //
-// Keys - RESTORE combinations (keys that do nothing on their own, no colour change; CTRL + C= + 1..8 /
-// R / H of test1..6 is gone):
-//   RESTORE + F1..F8 = kernal 1..8 (F2/F4/F6/F8 = SHIFT + F1/F3/F5/F7)
+// Keys - RESTORE combinations (CTRL + C= of test1..6 and the F keys of test6/7 are gone - on the real
+// keyboard CTRL + digit changed the colour, F keys load a directory with JiffyDOS & co.):
+//   RESTORE + 1..8 = kernal 1..8 (on the real keyboard the digit is typed for a moment - the reset follows)
 //   RESTORE held >= 1.5 s, then released = RESET;  held >= 3 s = hard reset (EXROM)
 // (like Sven Petersen's keyboard firmware). The real RESTORE is read on GP16 while the Pico does not
-// pull it itself. For keys from the app etc. the F key does not reach the C64 while RESTORE is held.
+// pull it itself. For keys from the app etc. the digit does not reach the C64 while RESTORE is held.
 //
 // They work from the app, Bluetooth keyboards (F9 / Page Up / Pause = RESTORE), the CBM2 Keyboard,
 // the C64 Keyboard Pico and the REAL C64 keyboard (switch that off with !kk0): a PIO state machine
 // (c64ctl.pio) watches the C64's own keyboard scan - each time the C64 selects exactly one column,
-// the rows that are low and not pulled by the Pico are real keys of that column (needed for the F
-// keys). A timer (every 2 ms) collects them; a column counts for 150 ms after it was last seen. A row
+// the rows that are low and not pulled by the Pico are real keys of that column (needed for the
+// digits). A timer (every 2 ms) collects them; a column counts for 150 ms after it was last seen. A row
 // low in three or more columns at once is a joystick (port 1) or noise and is ignored. RESTORE is
 // read on its own line, so the long press works even when the C64 does not scan the keyboard.
 
@@ -56,28 +56,25 @@
 #define RESET_MS_MAX 3000
 
 // C64 matrix (PA column, PB row)
-static const uint8_t fkey_pos[4][2] = { {0, 4}, {0, 5}, {0, 6}, {0, 3} };   // F1, F3, F5, F7
-#define K_COL_LSHIFT 1
-#define K_ROW_LSHIFT 7
-#define K_COL_RSHIFT 6
-#define K_ROW_RSHIFT 4
+static const uint8_t digit_pos[8][2] = {   // 1..8: { column, row }
+    {7, 0}, {7, 3}, {1, 0}, {1, 3}, {2, 0}, {2, 3}, {3, 0}, {3, 3},
+};
 #define RESTORE_RESET_US 1500000
 #define RESTORE_HARD_US  3000000
 
-// RESTORE combinations: returns 0..7 kernal (RESTORE + F key, newly pressed), 8 reset, 9 hard reset
+// RESTORE combinations: returns 0..7 kernal (RESTORE + 1..8, newly pressed), 8 reset, 9 hard reset
 // (RESTORE released after a long press), -1 nothing. st keeps the state per source.
 typedef struct { bool restore; uint64_t since; uint8_t fprev; bool used; } rst_state_t;
 static int restore_combo(rst_state_t *st, const kb_state_t *k, bool restore, uint64_t now) {
     int action = -1;
     if (restore && !st->restore) { st->since = now; st->used = false; st->fprev = 0; }
     if (restore) {
-        bool shift = (k->cols[K_COL_LSHIFT] & (1u << K_ROW_LSHIFT)) || (k->cols[K_COL_RSHIFT] & (1u << K_ROW_RSHIFT));
-        uint8_t f = 0;
-        for (int i = 0; i < 4; i++) if (k->cols[fkey_pos[i][0]] & (1u << fkey_pos[i][1])) f |= (uint8_t)(1u << i);
-        uint8_t fresh = f & ~st->fprev;
-        st->fprev = f;
-        for (int i = 0; i < 4; i++)
-            if (fresh & (1u << i)) { action = i * 2 + (shift ? 1 : 0); st->used = true; break; }
+        uint8_t d = 0;
+        for (int i = 0; i < 8; i++) if (k->cols[digit_pos[i][0]] & (1u << digit_pos[i][1])) d |= (uint8_t)(1u << i);
+        uint8_t fresh = d & ~st->fprev;
+        st->fprev = d;
+        for (int i = 0; i < 8; i++)
+            if (fresh & (1u << i)) { action = i; st->used = true; break; }
     } else if (st->restore && !st->used) {
         uint64_t d = now - st->since;
         if (d >= RESTORE_HARD_US) action = 9;
@@ -269,8 +266,8 @@ static void do_action(int a) {
 void c64ctl_filter(kb_state_t *s) {
     if (!on) return;
     do_action(restore_combo(&rst_inj, s, s->restore, time_us_64()));
-    if (s->restore)                                   // F keys with RESTORE do not reach the C64
-        for (int i = 0; i < 4; i++) s->cols[fkey_pos[i][0]] &= (uint8_t)~(1u << fkey_pos[i][1]);
+    if (s->restore)                                   // 1..8 with RESTORE do not reach the C64
+        for (int i = 0; i < 8; i++) s->cols[digit_pos[i][0]] &= (uint8_t)~(1u << digit_pos[i][1]);
 }
 
 static void status(void) {
@@ -278,7 +275,7 @@ static void status(void) {
            on ? "on" : "off (pins released)", kernal + 1,
            kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
     printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM\n");
-    printf("  RESTORE + F1..F8 = kernal 1..8 (F2/4/6/8 with SHIFT), RESTORE 1.5 s = reset, 3 s = hard reset\n");
+    printf("  RESTORE + 1..8 = kernal 1..8, RESTORE 1.5 s = reset, 3 s = hard reset\n");
     printf("  real C64 keyboard: %s (!kk1 / !kk0), %s, %lu column samples\n", real_on ? "on" : "off",
            sniff_ok ? "watching the scan" : "not running", (unsigned long)real_samples);
     printf("  !k1 on / !k0 off (stored), !kn<1..8> kernal, !kr reset, !kh hard reset, !kt<ms> reset length %d..%d\n",
