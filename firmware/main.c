@@ -39,7 +39,7 @@
 #include "usb_mode.h"
 #include "wire.h"
 
-#define PICO64_VERSION  "0.15.0-test5"
+#define PICO64_VERSION  "0.15.0-test6"
 #define CONSOLE_POLL_MS 20
 
 static btstack_timer_source_t console_timer;
