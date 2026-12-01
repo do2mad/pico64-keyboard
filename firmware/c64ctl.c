@@ -26,7 +26,15 @@
 // (like Sven Petersen's keyboard firmware). The real RESTORE is read on GP16 while the Pico does not
 // pull it itself. For keys from the app etc. the digit does not reach the C64 while RESTORE is held.
 //
-// They work from the app, Bluetooth keyboards (F9 / Page Up / Pause = RESTORE), the CBM2 Keyboard,
+// Keys from the app / Bluetooth keyboard / CBM2 Keyboard / C64 Keyboard Pico only (since 0.15.0-test9,
+// F keys with CTRL + C= do not reach the C64):
+//   CTRL + C= + F3 = type the Pico64 info on the C64, e.g. "pico64 v0.15.0 beide richtungen an,
+//                    kernal 3 an" (like CTRL + C= + F1 on the keyboards types theirs)
+//   CTRL + C= + F5 = kernal switch / reset on / off (stored, the C64 types the new state)
+// (Not CTRL + C= + F7: on the C64 Keyboard Pico that is "sleep now". Not from the real C64 keyboard:
+// F keys start functions there with JiffyDOS & co.)
+//
+// RESTORE combinations work from the app, Bluetooth keyboards (F9 / Page Up / Pause = RESTORE), the CBM2 Keyboard,
 // the C64 Keyboard Pico and the REAL C64 keyboard (switch that off with !kk0): a PIO state machine
 // (c64ctl.pio) watches the C64's own keyboard scan - each time the C64 selects exactly one column,
 // the rows that are low and not pulled by the Pico are real keys of that column (needed for the
@@ -45,6 +53,8 @@
 #include "hardware/clocks.h"
 #include "hardware/pio.h"
 #include "c64ctl.pio.h"
+#include "keys.h"
+#include "version.h"
 
 #define PIN_RESET   18
 #define PIN_A13     19
@@ -86,6 +96,8 @@ static int restore_combo(rst_state_t *st, const kb_state_t *k, bool restore, uin
 static rst_state_t rst_inj, rst_real;
 
 static bool on, real_on;
+static char pending_text[64];            // CTRL + C= + F3 / F5: typed when the keys are released
+static volatile bool text_pending;
 static uint8_t kernal;                 // 0..7
 static uint16_t reset_ms = RESET_MS_DEF;
 static bool resetting;
@@ -225,6 +237,16 @@ static void sniff_start(void) {
 
 void c64ctl_poll(void) {
     static const char *const names[10] = { "1", "2", "3", "4", "5", "6", "7", "8", "R", "H" };
+    // typed text (CTRL + C= + F3 / F5): only once all keys are released, else CTRL / C= change it
+    if (text_pending && !keys_text_busy()) {
+        const kb_state_t *v = matrix_virtual();
+        bool any = v->restore;
+        for (int c = 0; c < 8; c++) any |= v->cols[c] != 0;
+        if (!any) {
+            text_pending = false;
+            keys_type_text(pending_text, strlen(pending_text));
+        }
+    }
     int a = real_action;
     if (a < 0) return;
     real_action = -1;
@@ -263,7 +285,52 @@ static void do_action(int a) {
     else reset_pulse(a == 9);
 }
 
+// CTRL + C= + F3 / F5 (injected keys): text typed later, when the keys are released
+#define K_CTRL_COL 7
+#define K_CTRL_ROW 2
+#define K_CMDR_COL 7
+#define K_CMDR_ROW 5
+#define K_F3_COL   0
+#define K_F3_ROW   5
+#define K_F5_COL   0
+#define K_F5_ROW   6
+static uint8_t cf_prev;                  // bit 0 F3, bit 1 F5 held before
+
+static void queue_text(const char *t) {
+    snprintf(pending_text, sizeof(pending_text), "%s", t);
+    text_pending = true;
+}
+
+static void info_text(void) {
+    char t[64];
+    snprintf(t, sizeof(t), "pico64 v%s beide richtungen %s, kernal %d %s", PICO64_VERSION,
+             matrix_bidir() ? "an" : "aus", kernal + 1, on ? "an" : "aus");
+    queue_text(t);
+}
+
+static void ctrl_cmdr_keys(kb_state_t *s) {
+    bool cc = (s->cols[K_CTRL_COL] & (1u << K_CTRL_ROW)) && (s->cols[K_CMDR_COL] & (1u << K_CMDR_ROW));
+    uint8_t f = 0;
+    if (cc && (s->cols[K_F3_COL] & (1u << K_F3_ROW))) f |= 1;
+    if (cc && (s->cols[K_F5_COL] & (1u << K_F5_ROW))) f |= 2;
+    uint8_t fresh = f & ~cf_prev;
+    cf_prev = f;
+    if (fresh & 1) info_text();
+    if (fresh & 2) {
+        on = !on;
+        if (on) set_kernal_lines(); else lines_off();
+        bool ok = save();
+        printf("kernal switch / reset %s%s (CTRL + C= + F5)\n", on ? "on" : "off", ok ? " - stored" : " (NOT stored)");
+        queue_text(on ? "kernal/reset an" : "kernal/reset aus");
+    }
+    if (cc) {                                          // F3 / F5 with CTRL + C= do not reach the C64
+        s->cols[K_F3_COL] &= (uint8_t)~(1u << K_F3_ROW);
+        s->cols[K_F5_COL] &= (uint8_t)~(1u << K_F5_ROW);
+    }
+}
+
 void c64ctl_filter(kb_state_t *s) {
+    ctrl_cmdr_keys(s);
     if (!on) return;
     do_action(restore_combo(&rst_inj, s, s->restore, time_us_64()));
     if (s->restore)                                   // 1..8 with RESTORE do not reach the C64
@@ -276,6 +343,7 @@ static void status(void) {
            kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
     printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM\n");
     printf("  RESTORE + 1..8 = kernal 1..8, RESTORE 1.5 s = reset, 3 s = hard reset\n");
+    printf("  CTRL + C= + F3 = Pico64 info on the C64, CTRL + C= + F5 = this function on / off (app / BT keyboard)\n");
     printf("  real C64 keyboard: %s (!kk1 / !kk0), %s, %lu column samples\n", real_on ? "on" : "off",
            sniff_ok ? "watching the scan" : "not running", (unsigned long)real_samples);
     printf("  !k1 on / !k0 off (stored), !kn<1..8> kernal, !kr reset, !kh hard reset, !kt<ms> reset length %d..%d\n",

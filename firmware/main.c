@@ -31,6 +31,7 @@
 
 #include "matrix.h"
 #include "c64ctl.h"
+#include "version.h"
 #include "keys.h"
 #include "joystick.h"
 #include "input_bt.h"
@@ -39,7 +40,6 @@
 #include "usb_mode.h"
 #include "wire.h"
 
-#define PICO64_VERSION  "0.15.0-test8"
 #define CONSOLE_POLL_MS 20
 
 static btstack_timer_source_t console_timer;
