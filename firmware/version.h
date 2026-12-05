@@ -3,6 +3,6 @@
 #ifndef PICO64_VERSION_H
 #define PICO64_VERSION_H
 
-#define PICO64_VERSION  "0.15.1-test1"
+#define PICO64_VERSION  "0.15.1-test2"
 
 #endif

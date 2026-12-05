@@ -22,8 +22,9 @@
 // Keys - RESTORE combinations (CTRL + C= of test1..6 and the F keys of test6/7 are gone - on the real
 // keyboard CTRL + digit changed the colour, F keys load a directory with JiffyDOS & co.):
 //   RESTORE + 1..8 = kernal 1..8 (on the real keyboard the digit is typed for a moment - the reset follows)
-//   RESTORE held >= 3 s, then released = RESET;  held >= 5 s = hard reset (EXROM)  (0.15.1: was 1.5 / 3 s,
-//   now like the C64 Keyboard Pico with VICE)
+//   RESTORE held 3 s = RESET;  held on to 5 s = hard reset (EXROM)  (0.15.1: was 1.5 / 3 s and done on
+//   release - now done while RESTORE is still held, so the reset on the screen shows that it was long
+//   enough; keep holding for the hard reset)
 // (like Sven Petersen's keyboard firmware). The real RESTORE is read on GP16 while the Pico does not
 // pull it itself. For keys from the app etc. the digit does not reach the C64 while RESTORE is held.
 //
@@ -73,28 +74,32 @@ static const uint8_t digit_pos[8][2] = {   // 1..8: { column, row }
 #define RESTORE_RESET_US 3000000
 #define RESTORE_HARD_US  5000000
 
-// RESTORE combinations: returns 0..7 kernal (RESTORE + 1..8, newly pressed), 8 reset, 9 hard reset
-// (RESTORE released after a long press), -1 nothing. st keeps the state per source.
-typedef struct { bool restore; uint64_t since; uint8_t fprev; bool used; } rst_state_t;
+// RESTORE combinations: returns 0..7 kernal (RESTORE + 1..8, newly pressed), 8 reset (RESTORE held
+// 3 s), 9 hard reset (held on to 5 s), -1 nothing. st keeps the state per source. Called on every key
+// change and also every few ms (c64ctl_poll), so the times are reached while RESTORE is held.
+typedef struct { bool restore; uint64_t since; uint8_t fprev; bool used; uint8_t level; } rst_state_t;
 static int restore_combo(rst_state_t *st, const kb_state_t *k, bool restore, uint64_t now) {
     int action = -1;
-    if (restore && !st->restore) { st->since = now; st->used = false; st->fprev = 0; }
+    if (restore && !st->restore) { st->since = now; st->used = false; st->fprev = 0; st->level = 0; }
     if (restore) {
         uint8_t d = 0;
         for (int i = 0; i < 8; i++) if (k->cols[digit_pos[i][0]] & (1u << digit_pos[i][1])) d |= (uint8_t)(1u << i);
         uint8_t fresh = d & ~st->fprev;
         st->fprev = d;
-        for (int i = 0; i < 8; i++)
-            if (fresh & (1u << i)) { action = i; st->used = true; break; }
-    } else if (st->restore && !st->used) {
-        uint64_t d = now - st->since;
-        if (d >= RESTORE_HARD_US) action = 9;
-        else if (d >= RESTORE_RESET_US) action = 8;
+        if (st->level == 0)
+            for (int i = 0; i < 8; i++)
+                if (fresh & (1u << i)) { action = i; st->used = true; break; }
+        if (action < 0 && !st->used) {
+            uint64_t t = now - st->since;
+            if (st->level == 0 && t >= RESTORE_RESET_US)     { action = 8; st->level = 1; }
+            else if (st->level == 1 && t >= RESTORE_HARD_US) { action = 9; st->level = 2; st->used = true; }
+        }
     }
     st->restore = restore;
     return action;
 }
 static rst_state_t rst_inj, rst_real;
+static kb_state_t inj_last;              // last injected keys (app / Bluetooth / cable) for the hold times
 
 static bool on, real_on;
 static char pending_text[64];            // CTRL + C= + F3 / F5: typed when the keys are released
@@ -188,6 +193,7 @@ static bool save(void) {
 }
 
 static void choose_kernal(int k);
+static void do_action(int a);
 static void queue_text(const char *t);
 
 // ---------------------------------------------------------------------------
@@ -273,6 +279,8 @@ void c64ctl_poll(void) {
             keys_type_text(pending_text, strlen(pending_text));
         }
     }
+    if (on && inj_last.restore)          // injected RESTORE held: reset / hard reset when the time is reached
+        do_action(restore_combo(&rst_inj, &inj_last, true, time_us_64()));
     int a = real_action;
     if (a < 0) return;
     real_action = -1;
@@ -352,6 +360,7 @@ static void ctrl_cmdr_keys(kb_state_t *s) {
 void c64ctl_filter(kb_state_t *s) {
     ctrl_cmdr_keys(s);
     if (!on) return;
+    inj_last = *s;
     do_action(restore_combo(&rst_inj, s, s->restore, time_us_64()));
     if (s->restore)                                   // 1..8 with RESTORE do not reach the C64
         for (int i = 0; i < 8; i++) s->cols[digit_pos[i][0]] &= (uint8_t)~(1u << digit_pos[i][1]);
@@ -373,7 +382,7 @@ static void status(void) {
            kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
     pin_state();
     printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM\n");
-    printf("  RESTORE + 1..8 = kernal 1..8, RESTORE 3 s = reset, 5 s = hard reset\n");
+    printf("  RESTORE + 1..8 = kernal 1..8, RESTORE held 3 s = reset, held on to 5 s = hard reset\n");
     printf("  CTRL + C= + F3 = Pico64 info on the C64, CTRL + C= + F5 = this function on / off (app / BT keyboard)\n");
     printf("  real C64 keyboard: %s (!kk1 / !kk0), %s, %lu column samples\n", real_on ? "on" : "off",
            sniff_ok ? "watching the scan" : "not running", (unsigned long)real_samples);
