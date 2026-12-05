@@ -78,6 +78,8 @@ static tables_t *volatile active_table __scratch_x("pico64_data") = &tables[0];
 static_assert(PIN_PA_BASE == 0 && PIN_PB_BASE == 8, "core 1 expects PA on GP0..7, PB on GP8..15");
 
 #define BLANK_US_DEF    2
+#define BLANK_US_MAX    50          // 0.15.1: up to 50 us and stored - CIA replicas with weak pull-ups
+                                    // (Public Domain 6526 / uni64.com: 10 us needed, 1 us fails)
 static uint8_t joy2;                    // joystick port 2 bits (for switching back to normal mode)
 static volatile uint32_t joy_lines;       // both directions: PA0..4 = port 2, PB0..4 (bits 8..12) = port 1
 static volatile uint32_t blank_us = BLANK_US_DEF;
@@ -224,7 +226,9 @@ void matrix_init(void) {
 
 void matrix_start_c64(void) {
     usb_mode = false;
-    bidir_req = bidir_act = settings_get().bidir;    // default: on
+    settings_t st = settings_get();
+    bidir_req = bidir_act = st.bidir;                // default: on
+    blank_us = (st.blank_us >= 1 && st.blank_us <= BLANK_US_MAX) ? st.blank_us : BLANK_US_DEF;
     build_table();
     c64_running = true;
     multicore_launch_core1(core1_main);
@@ -246,12 +250,13 @@ static void set_bidir(bool on) {
 
 bool matrix_bidir_command(const char *cmd, size_t len) {
     // "!r" status, "!r0" / "!r1" both directions off / on (stored, restarts),
-    // "!rt<us>" blank time in microseconds (1..20, not stored)
+    // "!rt<us>" blank time in microseconds (1..BLANK_US_MAX, stored since 0.15.1)
     if (len < 2 || cmd[0] != '!' || (cmd[1] != 'r' && cmd[1] != 'R')) return false;
     if (len == 2) {
         printf("both directions (reverse scans): %s (core 1: %s), blank time %lu us\n",
                bidir_req ? "on" : "off", bidir_act ? "on" : "off", (unsigned long)blank_us);
-        printf("  !r1 on (default) / !r0 off (at once, stored), !rt<us> blank time 1..20\n");
+        printf("  !r1 on (default) / !r0 off (at once, stored), !rt<us> blank time 1..%d us (stored, default %d)\n",
+               BLANK_US_MAX, BLANK_US_DEF);
         printf("  stored setting: %s\n", settings_get().bidir ? "on" : "off");
         uint32_t n0 = dbg_n;
         busy_wait_ms(10);
@@ -283,10 +288,13 @@ bool matrix_bidir_command(const char *cmd, size_t len) {
             if (cmd[i] < '0' || cmd[i] > '9') return false;
             v = v * 10 + (unsigned)(cmd[i] - '0');
         }
-        if (v < 1 || v > 20) { printf("blank time 1..20 us\n"); return true; }
+        if (v < 1 || v > BLANK_US_MAX) { printf("blank time 1..%d us\n", BLANK_US_MAX); return true; }
         blank_us = v;
         if (!usb_mode) build_table();    // core 1 loads the blank time on a table change: apply at once
-        printf("blank time %u us\n", v);
+        settings_t st = settings_get();
+        st.blank_us = (uint8_t)v;
+        int r = settings_save(&st);
+        printf("blank time %u us - %s\n", v, r == 0 ? "stored" : "NOT stored");
         return true;
     }
     return false;
