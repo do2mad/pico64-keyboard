@@ -16,6 +16,7 @@ typedef struct {
     uint16_t reset_ms;      // reset pulse in ms, out of range = 250
     uint8_t ctl_real;       // 0 = keys only from app / Bluetooth / cable, else also the real C64 keyboard (default)
     uint8_t blank_us;       // both directions: blank time 1..BLANK_US_MAX us, else default (0.15.1)
+    uint8_t kmode7;         // 1 = C64C 28-pin switch (7 kernals, bank 0 = BASIC, push-pull), else 8 kernals (0.15.1)
 } settings_t;
 
 /** Settings from flash (defaults if never saved). */

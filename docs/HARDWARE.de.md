@@ -118,6 +118,27 @@ Alle **Open Drain** wie beim C64 selbst: auf Low gezogen oder frei, nie aktiv 5 
 - Ab Werk aus (`!k1` bzw. CTRL + C= + F5 schaltet ein) – Bedienung siehe [README](../README.de.md#kernal-umschaltung-und-reset).
 - Idee für eine spätere Platine: GP18–GP22 auf eine Stiftleiste führen.
 
+### C64C: 28-Pin-Umschalter (ab 0.15.1)
+
+Für den C64C (Board 250469): Platine **C64-Switchless-Multi-Kernal-27C256-adapter** von bwack,
+Variante *shortboard* ([GitHub](https://github.com/bwack/C64-Switchless-Multi-Kernal-27C256-adapter)),
+**ohne ATtiny85**. Die Drähte kommen in dessen Fassung:
+
+| Pico | GPIO | Signal | ATtiny-Fassung |
+|---|---|---|---|
+| Pin 25 | GP19 | **A13** | Pin 3 |
+| Pin 26 | GP20 | **A14** | Pin 2 |
+| Pin 27 | GP21 | **A15** | Pin 6 |
+| GND | – | GND | Pin 4 |
+
+- Pins 1, 5, 7 und 8 der Fassung bleiben frei. RESET wie oben über GP18, EXROM über GP22.
+- Konsole **`!km7`** (wird gespeichert): 7 Kernals in Block 1–7 des W27C512, Block 0 = BASIC.
+- Die Leitungen haben auf der Platine **keine Pull-ups**, nur die Vorwiderstände der RGB-LED an J4
+  nach GND (1 kΩ, 3,3 kΩ, 560 Ω). Im C64C-Modus treibt der Pico64 sie deshalb aktiv mit 0 V / 3,3 V –
+  ab dem Einschalten, auch bei ausgeschalteter Kernal-Funktion.
+- **U2 nur als 74LS08 oder 74HCT08** – ein 74HC08 erkennt 3,3 V nicht sicher als High.
+- Noch nicht am echten C64C getestet.
+
 ### Warum diese Widerstände
 
 Alle 17 Widerstände sind **100 Ω**.

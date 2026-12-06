@@ -19,6 +19,16 @@
 //
 // The chosen kernal is stored and set right at power-on, before the C64's own power-on reset ends.
 //
+// C64C mode (!km7, 0.15.1): the 28-pin switch for the C64C board 250469 (bwack's
+// "C64-Switchless-Multi-Kernal-27C256-adapter", shortboard, WITHOUT its ATtiny85): BASIC and the
+// kernal share one W27C512, a 74LS08 / 74HCT08 ANDs our A13..A15 with the BASIC / kernal select, so
+// bank 0 is always BASIC and only banks 1..7 can be kernals. Kernal n (1..7) = bank n - the pattern
+// 000 is never put out (BASIC as kernal = crash). That board has no pull-ups on these lines (the
+// ATtiny drove them), only the RGB-LED resistors to GND - so here the lines are DRIVEN: 0 V / 3.3 V
+// (fine for 74LS08 / 74HCT08, NOT for a 74HC08). They are driven from power-on on, also when the
+// kernal switch is off (!k0), so they never float. Wires into the ATtiny socket: GP19 (A13) -> pin 3,
+// GP20 (A14) -> pin 2, GP21 (A15) -> pin 6, GND -> pin 4. RESET as before via GP18.
+//
 // Keys - RESTORE combinations (CTRL + C= of test1..6 and the F keys of test6/7 are gone - on the real
 // keyboard CTRL + digit changed the colour, F keys load a directory with JiffyDOS & co.):
 //   RESTORE + 1..8 = kernal 1..8 (on the real keyboard the digit is typed for a moment - the reset follows)
@@ -107,7 +117,8 @@ static bool on, real_on;
 static char pending_text[64];            // CTRL + C= + F3 / F5: typed when the keys are released
 static volatile bool text_pending;
 static volatile bool toggle_pending;     // CTRL + C= + F5: switched in c64ctl_poll, not inside the key handling
-static uint8_t kernal;                 // 0..7
+static uint8_t kernal;                 // 0..7 (0..6 in C64C mode)
+static bool kmode7;                    // C64C 28-pin switch: 7 kernals, lines driven
 static uint16_t reset_ms = RESET_MS_DEF;
 static bool resetting;
 
@@ -117,10 +128,21 @@ static bool resetting;
 static bool lines_driven;               // A13..A15 are set by us (since power-on or a kernal switch)
 
 static void set_kernal_lines(void) {
-    for (int b = 0; b < 3; b++)
-        gpio_set_dir(PIN_A13 + b, (kernal >> b) & 1 ? GPIO_IN : GPIO_OUT);   // 0 bit = low
+    if (kmode7) {                                       // C64C: bank = kernal + 1 (1..7), driven 0 / 3.3 V
+        if (kernal > 6) kernal = 0;
+        uint8_t bank = (uint8_t)(kernal + 1);
+        for (int b = 0; b < 3; b++) {
+            gpio_put(PIN_A13 + b, (bank >> b) & 1);
+            gpio_set_dir(PIN_A13 + b, GPIO_OUT);
+        }
+    } else {
+        for (int b = 0; b < 3; b++) {
+            gpio_put(PIN_A13 + b, 0);                   // open drain: output value always 0
+            gpio_set_dir(PIN_A13 + b, (kernal >> b) & 1 ? GPIO_IN : GPIO_OUT);   // 0 bit = low
+        }
+    }
     lines_driven = true;
-    printf("[c64ctl] kernal lines set: kernal %d\n", kernal + 1);
+    printf("[c64ctl] kernal lines set: kernal %d%s\n", kernal + 1, kmode7 ? " (C64C, 7 kernals)" : "");
 }
 
 // switched off: keys, RESET and EXROM off; the kernal lines stay as they are until power-off
@@ -133,7 +155,7 @@ static void switch_off(void) {
 // switched on at run time: if the lines were free, the running kernal is kernal 8 (all high) -
 // that is what we remember, the lines stay free until a kernal is chosen
 static void switch_on(void) {
-    if (!lines_driven) kernal = 7;
+    if (!lines_driven) kernal = kmode7 ? 0 : 7;
 }
 
 static int64_t exrom_end(alarm_id_t id, void *data) {
@@ -180,7 +202,8 @@ static int64_t switch_lines(alarm_id_t id, void *data) {
 static void load(void) {
     settings_t s = settings_get();
     on = s.ctl_on == 1;
-    kernal = s.kernal < 8 ? s.kernal : 0;
+    kmode7 = s.kmode7 == 1;
+    kernal = s.kernal < (kmode7 ? 7 : 8) ? s.kernal : 0;
     reset_ms = (s.reset_ms >= RESET_MS_MIN && s.reset_ms <= RESET_MS_MAX) ? s.reset_ms : RESET_MS_DEF;
     real_on = s.ctl_real != 0;          // 0xFF (never stored) = on
 }
@@ -191,6 +214,7 @@ static bool save(void) {
     s.kernal = kernal;
     s.reset_ms = reset_ms;
     s.ctl_real = real_on ? 1 : 0;
+    s.kmode7 = kmode7 ? 1 : 0;
     return settings_save(&s) == 0;
 }
 
@@ -316,11 +340,12 @@ void c64ctl_init(void) {
         gpio_disable_pulls(p);
     }
     load();
-    if (on) set_kernal_lines();        // power-on: the C64's own reset is still running
+    if (on || kmode7) set_kernal_lines();   // power-on: the C64's own reset is still running (C64C: never floating)
 }
 
 static void choose_kernal(int k) {
     if (resetting) return;
+    if (kmode7 && k > 6) { printf("C64C mode: only kernal 1..7\n"); return; }
     pending_kernal = (uint8_t)k;
     uint8_t old = kernal;
     kernal = pending_kernal;                            // store first (flash write pauses ~50 ms)
@@ -401,11 +426,14 @@ static void status(void) {
            kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
     pin_state();
     printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM\n");
+    printf("  mode: %s (!km8 / !km7)\n", kmode7 ? "C64C 28-pin switch, 7 kernals = banks 1..7, lines driven 0 / 3.3 V"
+                                                  : "8 kernals, open drain (pull-ups on the switch)");
     printf("  RESTORE + 1..8 = kernal 1..8, RESTORE held 2 s = reset, held on to 4 s = hard reset\n");
     printf("  CTRL + C= + F3 = Pico64 info on the C64, CTRL + C= + F5 = this function on / off (app / BT keyboard)\n");
     printf("  real C64 keyboard: %s (!kk1 / !kk0), %s, %lu column samples\n", real_on ? "on" : "off",
            sniff_ok ? "watching the scan" : "not running", (unsigned long)real_samples);
-    printf("  !k1 on / !k0 off (stored), !kn<1..8> kernal, !kr reset, !kh hard reset, !kt<ms> reset length %d..%d\n",
+    printf("  !k1 on / !k0 off (stored), !kn<1..8> kernal, !kr reset, !kh hard reset, !km7 / !km8 C64C / normal,\n"
+           "  !kt<ms> reset length %d..%d\n",
            RESET_MS_MIN, RESET_MS_MAX);
 }
 
@@ -416,6 +444,20 @@ bool c64ctl_command(const char *cmd, size_t len) {
     if (a == 'k' && len == 4 && (cmd[3] == '0' || cmd[3] == '1')) {
         real_on = cmd[3] == '1';
         printf("real C64 keyboard %s%s\n", real_on ? "on" : "off", save() ? " - stored" : " (NOT stored)");
+        return true;
+    }
+    if (a == 'm' && len == 4 && (cmd[3] == '7' || cmd[3] == '8')) {
+        bool m7 = cmd[3] == '7';
+        if (m7 != kmode7) {
+            kmode7 = m7;
+            if (kernal > (kmode7 ? 6 : 7)) kernal = 0;
+            bool ok = save();
+            printf("%s%s\n", kmode7 ? "C64C mode: 7 kernals (banks 1..7), lines driven" : "8 kernals, open drain",
+                   ok ? " - stored" : " (NOT stored)");
+            if (on) choose_kernal(kernal);              // lines new, inside a reset
+            else if (kmode7) set_kernal_lines();        // never floating (the C64 may need a reset)
+            else printf("lines unchanged until the next kernal switch / power-on\n");
+        } else printf("already %s\n", kmode7 ? "C64C mode (7 kernals)" : "8 kernals");
         return true;
     }
     if (len == 3 && (a == '0' || a == '1')) {

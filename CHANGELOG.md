@@ -2,6 +2,22 @@
 
 Pico64 Keyboard. Neueste Version zuerst.
 
+## v0.15.1 – 2026-12-06
+
+### Deutsch
+
+- **Makros auf CTRL + F1 … F8** – auch auf der **echten C64-Tastatur**: kurz = abspielen, 2 s halten = Aufnahme (der Pico64 tippt einen Hinweis, danach beginnt die Aufnahme), CTRL + F-Taste = Ende. 8 Makros mit je 500 Tasten (mit SHIFT, CTRL, C=), eigener Flash-Bereich. CTRL, weil das KERNAL mit CTRL für F-Tasten kein Zeichen liefert. Konsole `!m`, `!m<n>`, `!m<n> <text>`, `!m<n>-`, `!mr<n>`, `!mp<n>`.
+- **RESTORE 2 s = Reset, weiter halten bis 4 s = Hard-Reset** – jetzt schon während man hält (vorher 1,5 s / 3 s beim Loslassen). Man sieht den Reset, solange man noch hält.
+- **C64C-Modus `!km7`** für den 28-Pin-Umschalter (bwack *shortboard* ohne ATtiny, Board 250469): 7 Kernals in Block 1–7, Block 0 = BASIC, Muster 000 nie, A13–A15 aktiv mit 0 V / 3,3 V getrieben. Noch nicht am echten C64C getestet.
+- `!rt` (Sperrzeit für beide Richtungen) wird gespeichert und geht bis 50 µs – z. B. `!rt10` für CIA-Nachbauten mit schwachen Pull-ups.
+
+### English
+
+- **Macros on CTRL + F1 … F8** – also on the **real C64 keyboard**: short = play, held 2 s = record (the Pico64 types a hint, then the recording starts), CTRL + F key = end. 8 macros of 500 keys each (with SHIFT, CTRL, C=), own flash area. CTRL because the KERNAL gives no character for F keys with CTRL. Console `!m`, `!m<n>`, `!m<n> <text>`, `!m<n>-`, `!mr<n>`, `!mp<n>`.
+- **RESTORE 2 s = reset, keep holding to 4 s = hard reset** – now already while held (before: 1.5 s / 3 s on release). You see the reset while still holding.
+- **C64C mode `!km7`** for the 28-pin switch (bwack *shortboard* without ATtiny, board 250469): 7 kernals in blocks 1–7, block 0 = BASIC, pattern 000 never, A13–A15 driven with 0 V / 3.3 V. Not tested on a real C64C yet.
+- `!rt` (blank time for both directions) is stored and goes up to 50 µs – e.g. `!rt10` for CIA replicas with weak pull-ups.
+
 ## v0.15.0 – 2026-12-02
 
 ### Deutsch

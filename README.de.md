@@ -36,14 +36,17 @@ Originaltastatur und Joysticks funktionieren weiter.
 - **CBM-II-Tastatur** per Kabel oder Bluetooth mit dem Adapter [CBM2 Keyboard](https://github.com/do2mad/cbm2-keyboard) (ab 0.13.1, Buchse J3 auf der Platine V2)
 - **Kernal-Umschaltung und Reset** (ab 0.15.0, ab Werk aus): bis zu 8 Kernals über A13–A15 eines
   Kernal-Umschalters, Reset und Hard-Reset (mit EXROM) – mit **RESTORE + 1 … 8** bzw. RESTORE lange
-  halten, auch auf der **echten C64-Tastatur** (siehe [unten](#kernal-umschaltung-und-reset))
+  halten, auch auf der **echten C64-Tastatur** (siehe [unten](#kernal-umschaltung-und-reset)); ab
+  0.15.1 auch der **28-Pin-Umschalter für den C64C** (Board 250469, 7 Kernals)
+- **Makros auf CTRL + F1 … F8** (ab 0.15.1): auf der Tastatur aufnehmen und abspielen, auch auf der
+  echten C64-Tastatur (siehe [unten](#makros-auf-ctrl--f1--f8))
 - USB-Tastatur ohne C64: die echte C64-Tastatur am Mac, PC oder MiSTer
 - USB-Konsole: jede im Terminal eingegebene Zeile wird auf dem C64 getippt, dazu ein Tasten-Protokoll zur Fehlersuche
 - Stromversorgung aus dem C64
 
 ## Stand
 
-**v0.15.0 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
+**v0.15.1 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
 Bluetooth-Tastaturen, Gamepads und dem CBM2 Keyboard getestet. **Platine V2** mit dem Pico oben
 drauf (aufgelötet oder gesteckt) und der Buchse für das CBM2 Keyboard – KiCad-Projekt,
 Gerber-Dateien, Stückliste und Fotos in [hardware/](hardware/README.de.md). Bluetooth-Tastatur und
@@ -159,8 +162,8 @@ reine Eingänge und haben keinerlei Einfluss. Anschluss: [docs/HARDWARE.de.md](d
 | Tasten | Wirkung |
 |---|---|
 | **RESTORE + 1 … 8** | Kernal 1–8 wählen (Kernal *n* = *n*-ter 8-KB-Block im EPROM), danach Reset – wird gespeichert |
-| **RESTORE 1,5 s halten**, dann loslassen | Reset |
-| **RESTORE 3 s halten**, dann loslassen | **Hard-Reset**: EXROM bleibt dabei länger Low, der C64 startet auch Programme, die einen Reset „überleben“ (Kennung CBM80 im RAM), sauber ins BASIC |
+| **RESTORE 2 s halten** | Reset – schon während man hält (ab 0.15.1; vorher 1,5 s und erst beim Loslassen) |
+| **RESTORE weiter halten bis 4 s** | **Hard-Reset**: EXROM bleibt dabei länger Low, der C64 startet auch Programme, die einen Reset „überleben“ (Kennung CBM80 im RAM), sauber ins BASIC |
 | **CTRL + C= + F3** | der Pico64 tippt seine Info auf den C64, z. B. `pico64 v0.15.0 beide richtungen an, kernal 3 an` |
 | **CTRL + C= + F5** | Kernal-Umschaltung / Reset an oder aus (wird gespeichert und angezeigt) |
 
@@ -175,9 +178,54 @@ reine Eingänge und haben keinerlei Einfluss. Anschluss: [docs/HARDWARE.de.md](d
   CTRL + C= + F1 (Info der Tastatur).
 - Der Kernal wird nur gewechselt, während der C64 im Reset steht – die Adressleitungen ändern sich nie
   im laufenden Betrieb. Ausschalten (F5 / `!k0`) lässt sie stehen, bis der C64 ausgeschaltet wird.
+- Man sieht den Reset auf dem Bildschirm, solange man RESTORE noch hält – so weiß man, dass es lang
+  genug war. Svens Tastatur (C64 Keyboard Pico) hält RESTORE erst 1 s für Prev/Next zurück, dort kommt
+  der Reset nach gut 3 s; sie piept dazu.
 - Konsole: `!k` Status (mit dem Zustand der Pins), `!k1` / `!k0` an / aus, `!kn1` … `!kn8` Kernal,
   `!kr` Reset, `!kh` Hard-Reset, `!kt250` Reset-Länge in ms (20–3000), `!kk0` / `!kk1` echte
-  C64-Tastatur aus / an.
+  C64-Tastatur aus / an, `!km7` / `!km8` C64C-Modus mit 7 Kernals / normal.
+
+### C64C: 28-Pin-Umschalter (ab 0.15.1, noch ungetestet)
+
+Beim C64C (Board 250469) stecken BASIC und Kernal in **einem** 28-poligen ROM. Dafür passt die
+Platine **C64-Switchless-Multi-Kernal-27C256-adapter** von bwack (Variante *shortboard*,
+[github.com/bwack/C64-Switchless-Multi-Kernal-27C256-adapter](https://github.com/bwack/C64-Switchless-Multi-Kernal-27C256-adapter))
+– **ohne ihren ATtiny85**, den ersetzt der Pico64. Im W27C512 liegen BASIC in Block 0 und bis zu
+**7 Kernals** in Block 1–7. Ein 74LS08 / 74HCT08 auf der Platine sorgt dafür, dass beim Zugriff auf
+BASIC immer Block 0 gelesen wird.
+
+- `!km7` schaltet den Modus ein (wird gespeichert): **RESTORE + 1 … 7** wählt Kernal 1–7 (= Block
+  1–7), RESTORE + 8 wird ignoriert. Das Muster 000 (BASIC als Kernal = Absturz) gibt der Pico64 nie aus.
+- Die bwack-Platine hat **keine Pull-ups** auf diesen Leitungen (der ATtiny hat sie aktiv getrieben),
+  nur die Vorwiderstände der RGB-LED nach GND. Im C64C-Modus **treibt** der Pico64 A13–A15 deshalb
+  aktiv mit 0 V / 3,3 V, und zwar ab dem Einschalten, auch wenn die Kernal-Funktion aus ist.
+- Nur **74LS08 oder 74HCT08** bestücken, **kein 74HC08** (der braucht etwa 3,5 V für High).
+- Verdrahtung in die ATtiny-Fassung: siehe [docs/HARDWARE.de.md](docs/HARDWARE.de.md#c64c-28-pin-umschalter-ab-0151).
+- Svens Tastatur: im Menü „Kernal“ die Liste mit **7 Kernal** wählen, dann laufen Prev/Next bei 7 um.
+
+## Makros auf CTRL + F1 … F8
+
+Ab 0.15.1 merkt sich der Pico64 bis zu **8 Makros** mit je 500 Tasten – auf der **echten
+C64-Tastatur**, mit App, Bluetooth-Tastatur und CBM2 Keyboard.
+
+| Tasten | Wirkung |
+|---|---|
+| **CTRL + F1 / F3 / F5 / F7**, mit SHIFT **F2 / F4 / F6 / F8** kurz | Makro abspielen (sobald alle Tasten losgelassen sind) |
+| dieselbe Kombination **2 s halten**, loslassen | Aufnahme: der Pico64 tippt `f1 aufnahme jetzt, ende: ctrl+f1`, danach beginnt die Aufnahme – ganz normal tippen, alles geht wie immer an den C64 |
+| während der Aufnahme **CTRL + F-Taste** | Ende, gespeichert: `f1 ok 9 tasten` |
+
+- Warum CTRL: Der Pico64 kann Tasten der echten Tastatur nicht zurückhalten, die Kombination kommt
+  also immer auch beim C64 an. Mit CTRL nimmt das KERNAL seine CTRL-Tabelle, und dort ergeben die
+  F-Tasten kein Zeichen – auch nicht JiffyDOS & Co. (Ausnahme: Datels Delta Electronic DOS V1.2
+  schaltet mit CTRL + F8 seine F-Tasten aus.)
+- Gespeichert wird jede Taste mit SHIFT, CTRL und C= – also auch RETURN, Cursor, Farben und Grafikzeichen.
+- Aufnehmen und Abspielen gehen nur, solange der C64 die Tastatur abfragt (BASIC ja, beim Laden nicht).
+  Für „Laden und danach LIST“ hilft der Tastaturpuffer:
+  `poke631,76:poke632,201:poke633,13:poke198,3:lO"$",8` + RETURN.
+- Eigener Flash-Bereich, bleibt bei einem Firmware-Update erhalten.
+- Konsole: `!m` Liste, `!m1` anzeigen, `!m1 lO"$",8~ret~` setzen (Schreibweise wie getippter Text:
+  `a` = A, `A` = SHIFT + A), `!m1-` leeren, `!mr1` aufnehmen, `!mp1` abspielen.
+- Svens Tastatur (C64 Keyboard Pico) hat dieselbe Bedienung, mit eigenen Texten in der Tastatur.
 - Im **USB-Tastatur-Modus** (ohne C64) wählt RESTORE + F-Taste weiterhin die USB-Ausgabe – die
   Kernal-Funktion arbeitet nur im C64.
 
@@ -193,7 +241,8 @@ Terminal mit 115200 Baud öffnen, z. B. auf dem Mac `screen /dev/tty.usbmodem* 1
 - `!s` Status (App, Tastaturen, Gamepads, Joystick-Ports), `!p` Tastaturbelegung umschalten,
   `!b` Suche nach neuen Bluetooth-Geräten an/aus, `!x` alle gekoppelten Tastaturen/Gamepads vergessen,
   `!u` USB-Tastatur-Modus (siehe oben), `!r` beide Richtungen (Status, `!r0` aus / `!r1` an,
-  wird gespeichert), `!k` Kernal-Umschaltung und Reset (siehe oben).
+  wird gespeichert; `!rt10` Sperrzeit in µs, 1–50, wird ab 0.15.1 gespeichert – hilft z. B. bei
+  CIA-Nachbauten mit schwachen Pull-ups), `!k` Kernal-Umschaltung und Reset, `!m` Makros (siehe oben).
 - Die Startmeldung erscheint nur, wenn das Terminal schon beim Einschalten verbunden ist –
   den aktuellen Stand zeigen jederzeit `!s` und `!r`.
 
@@ -201,7 +250,8 @@ Terminal mit 115200 Baud öffnen, z. B. auf dem Mac `screen /dev/tty.usbmodem* 1
 
 - Der Pico **treibt nie eine C64-Leitung auf High** – PB0–PB7, RESTORE und (für Joystick 2)
   PA0–PA4 werden nur nach Masse gezogen oder losgelassen (Open-Drain), wie es ein Tastenschalter
-  oder ein Joystick tut.
+  oder ein Joystick tut. Einzige Ausnahme: A13–A15 im C64C-Modus (`!km7`) mit 3,3 V zum 74LS08/74HCT08
+  der bwack-Platine.
 - Nur GP0–GP22 verwenden. GP26–GP28 sind **nicht** 5-V-tolerant, GP23–25 und GP29 gehören dem Funkchip.
 - Die 5-V-Toleranz gilt nur, solange der Pico versorgt ist – durch die Speisung aus dem C64 ist das immer der Fall.
 - Nachbau auf eigene Gefahr. Verdrahtung doppelt prüfen.

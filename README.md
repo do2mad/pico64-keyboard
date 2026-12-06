@@ -36,14 +36,17 @@ The original keyboard and both joysticks keep working.
 - **CBM-II keyboard** by cable or Bluetooth with the [CBM2 Keyboard](https://github.com/do2mad/cbm2-keyboard) adapter (from 0.13.1, socket J3 on the V2 PCB)
 - **Kernal switching and reset** (from 0.15.0, off by default): up to 8 kernals through A13–A15 of
   a kernal switch, reset and hard reset (with EXROM) – with **RESTORE + 1 … 8** or holding RESTORE,
-  also on the **real C64 keyboard** (see [below](#kernal-switching-and-reset))
+  also on the **real C64 keyboard** (see [below](#kernal-switching-and-reset)); from 0.15.1 also the
+  **28-pin switch for the C64C** (board 250469, 7 kernals)
+- **Macros on CTRL + F1 … F8** (from 0.15.1): recorded and played on the keyboard, also on the real
+  C64 keyboard (see [below](#macros-on-ctrl--f1--f8))
 - USB keyboard without a C64: the real C64 keyboard on a Mac, PC or MiSTer
 - USB console: every line you type in a terminal is typed on the C64, plus a key log for debugging
 - Powered by the C64, no extra power supply
 
 ## Status
 
-**v0.15.0 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
+**v0.15.1 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
 keyboards, gamepads and the CBM2 Keyboard. **PCB V2** with the Pico on top (soldered or plugged in)
 and the socket for the CBM2 Keyboard – KiCad project, Gerber files, parts list and photos in
 [hardware/](hardware/). Bluetooth keyboard and gamepad support still needs testing with more devices.
@@ -158,8 +161,8 @@ influence at all. Wiring: [docs/HARDWARE.md](docs/HARDWARE.md#kernal-switching-r
 | Keys | Action |
 |---|---|
 | **RESTORE + 1 … 8** | choose kernal 1–8 (kernal *n* = *n*-th 8 KB block of the EPROM), then reset – stored |
-| **hold RESTORE 1.5 s**, then release | reset |
-| **hold RESTORE 3 s**, then release | **hard reset**: EXROM stays low a little longer, so the C64 also starts programs that "survive" a reset (CBM80 signature in RAM) cleanly into BASIC |
+| **hold RESTORE 2 s** | reset – already while held (from 0.15.1; before: 1.5 s and only on release) |
+| **keep holding RESTORE to 4 s** | **hard reset**: EXROM stays low a little longer, so the C64 also starts programs that "survive" a reset (CBM80 signature in RAM) cleanly into BASIC |
 | **CTRL + C= + F3** | the Pico64 types its info on the C64, e.g. `pico64 v0.15.0 beide richtungen an, kernal 3 an` |
 | **CTRL + C= + F5** | kernal switching / reset on or off (stored and shown) |
 
@@ -174,9 +177,54 @@ influence at all. Wiring: [docs/HARDWARE.md](docs/HARDWARE.md#kernal-switching-r
   CTRL + C= + F1 (the keyboard's info).
 - The kernal is only switched while the C64 is held in reset – the address lines never change while
   it runs. Switching off (F5 / `!k0`) leaves them as they are until the C64 is switched off.
+- The reset shows on the screen while RESTORE is still held – so you know it was long enough. Sven's
+  keyboard (C64 Keyboard Pico) holds RESTORE back for 1 s first (Prev/Next), there the reset comes
+  after a good 3 s; it beeps along.
 - Console: `!k` status (with the state of the pins), `!k1` / `!k0` on / off, `!kn1` … `!kn8` kernal,
   `!kr` reset, `!kh` hard reset, `!kt250` reset length in ms (20–3000), `!kk0` / `!kk1` real C64
-  keyboard off / on.
+  keyboard off / on, `!km7` / `!km8` C64C mode with 7 kernals / normal.
+
+### C64C: 28-pin switch (from 0.15.1, not tested yet)
+
+In the C64C (board 250469) BASIC and kernal share **one** 28-pin ROM. The board
+**C64-Switchless-Multi-Kernal-27C256-adapter** by bwack (*shortboard* variant,
+[github.com/bwack/C64-Switchless-Multi-Kernal-27C256-adapter](https://github.com/bwack/C64-Switchless-Multi-Kernal-27C256-adapter))
+fits – **without its ATtiny85**, the Pico64 takes its place. The W27C512 holds BASIC in block 0 and
+up to **7 kernals** in blocks 1–7. A 74LS08 / 74HCT08 on the board makes sure block 0 is read
+whenever BASIC is accessed.
+
+- `!km7` switches the mode on (stored): **RESTORE + 1 … 7** chooses kernal 1–7 (= block 1–7),
+  RESTORE + 8 is ignored. The pattern 000 (BASIC as kernal = crash) is never put out.
+- bwack's board has **no pull-ups** on these lines (the ATtiny drove them), only the RGB LED's
+  resistors to GND. So in C64C mode the Pico64 **drives** A13–A15 with 0 V / 3.3 V, from power-on,
+  also while the kernal function is off.
+- Fit only a **74LS08 or 74HCT08**, **not a 74HC08** (it needs about 3.5 V for high).
+- Wiring into the ATtiny socket: see [docs/HARDWARE.md](docs/HARDWARE.md#c64c-28-pin-switch-from-0151).
+- Sven's keyboard: choose the list with **7 kernals** in its menu "Kernal", Prev/Next then wrap at 7.
+
+## Macros on CTRL + F1 … F8
+
+From 0.15.1 the Pico64 keeps up to **8 macros** of 500 keys each – on the **real C64 keyboard**,
+from the app, Bluetooth keyboards and the CBM2 Keyboard.
+
+| Keys | Action |
+|---|---|
+| **CTRL + F1 / F3 / F5 / F7**, with SHIFT **F2 / F4 / F6 / F8**, short | play the macro (once all keys are released) |
+| the same **held 2 s**, released | recording: the Pico64 types `f1 aufnahme jetzt, ende: ctrl+f1`, then the recording starts – type as usual, everything goes to the C64 as always |
+| while recording **CTRL + F key** | end, stored: `f1 ok 9 tasten` |
+
+- Why CTRL: the Pico64 cannot hold back keys of the real keyboard, so the combination always
+  reaches the C64 too. With CTRL the KERNAL takes its CTRL table, and there the F keys give no
+  character – also with JiffyDOS & co. (Exception: Datel's Delta Electronic DOS V1.2 switches its F
+  keys off with CTRL + F8.)
+- Every key is stored with SHIFT, CTRL and C= – so RETURN, cursor keys, colours and graphic
+  characters work too.
+- Recording and playing need the C64 to scan its keyboard (BASIC yes, while loading no). For "load,
+  then LIST" use the keyboard buffer: `poke631,76:poke632,201:poke633,13:poke198,3:lO"$",8` + RETURN.
+- Own flash area, kept over a firmware update.
+- Console: `!m` list, `!m1` show, `!m1 lO"$",8~ret~` set (written like typed text: `a` = A,
+  `A` = SHIFT + A), `!m1-` empty, `!mr1` record, `!mp1` play.
+- Sven's keyboard (C64 Keyboard Pico) works the same way, with its own texts in the keyboard.
 - In **USB keyboard mode** (without a C64) RESTORE + F key still chooses the USB output – the kernal
   function only works in the C64.
 
@@ -191,14 +239,16 @@ terminal with 115200 baud, e.g. `screen /dev/tty.usbmodem* 115200` on a Mac.
   and every state applied to the matrix, with timestamps, plus the connection interval.
 - `!s` status (app, keyboards, gamepads, joystick ports), `!p` switch keyboard mapping,
   `!b` search for new Bluetooth devices on/off, `!x` forget all paired keyboards / gamepads,
-  `!u` USB keyboard mode (see above), `!r` both directions (status, `!r0` off / `!r1` on, stored),
-  `!k` kernal switching and reset (see above).
+  `!u` USB keyboard mode (see above), `!r` both directions (status, `!r0` off / `!r1` on, stored;
+  `!rt10` blank time in µs, 1–50, stored from 0.15.1 – helps e.g. with CIA replicas with weak
+  pull-ups), `!k` kernal switching and reset, `!m` macros (see above).
 - The start-up message only shows if the terminal is already connected at power-on – `!s` and
   `!r` show the current state at any time.
 
 ## Safety
 
-- The Pico **never drives a C64 line high** – PB0–PB7, RESTORE and (for joystick 2) PA0–PA4
+- The Pico **never drives a C64 line high** (only exception: A13–A15 in C64C mode `!km7`, 3.3 V into
+  the 74LS08/74HCT08 of bwack's board) – PB0–PB7, RESTORE and (for joystick 2) PA0–PA4
   are only pulled to GND or released (open drain), like a key switch or a joystick does.
 - Use GP0–GP22 only. GP26–GP28 are **not** 5 V tolerant, GP23–25 and GP29 belong to the radio.
 - 5 V tolerance only applies while the Pico is powered – which it always is, because it is

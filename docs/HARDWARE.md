@@ -114,6 +114,27 @@ tolerant.
 - Off by default (`!k1` or CTRL + C= + F5 switches it on) – operation see the [README](../README.md#kernal-switching-and-reset).
 - Idea for a later PCB: bring GP18–GP22 out to a pin header.
 
+### C64C: 28-pin switch (from 0.15.1)
+
+For the C64C (board 250469): bwack's board **C64-Switchless-Multi-Kernal-27C256-adapter**,
+*shortboard* variant ([GitHub](https://github.com/bwack/C64-Switchless-Multi-Kernal-27C256-adapter)),
+**without the ATtiny85**. The wires go into its socket:
+
+| Pico | GPIO | Signal | ATtiny socket |
+|---|---|---|---|
+| pin 25 | GP19 | **A13** | pin 3 |
+| pin 26 | GP20 | **A14** | pin 2 |
+| pin 27 | GP21 | **A15** | pin 6 |
+| GND | – | GND | pin 4 |
+
+- Socket pins 1, 5, 7 and 8 stay free. RESET as above via GP18, EXROM via GP22.
+- Console **`!km7`** (stored): 7 kernals in blocks 1–7 of the W27C512, block 0 = BASIC.
+- The board has **no pull-ups** on these lines, only the RGB LED's resistors on J4 to GND (1 kΩ,
+  3.3 kΩ, 560 Ω). So in C64C mode the Pico64 drives them with 0 V / 3.3 V – from power-on, also
+  while the kernal function is off.
+- **U2 only as 74LS08 or 74HCT08** – a 74HC08 does not take 3.3 V as a safe high.
+- Not tested on a real C64C yet.
+
 ### Why these resistors
 
 All 17 resistors are **100 Ω**.
