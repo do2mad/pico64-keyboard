@@ -10,6 +10,7 @@ Pico64 Keyboard. Neueste Version zuerst.
 - **RESTORE 2 s = Reset, weiter halten bis 4 s = Hard-Reset** – jetzt schon während man hält (vorher 1,5 s / 3 s beim Loslassen). Man sieht den Reset, solange man noch hält.
 - **C64C-Modus `!km7`** für den 28-Pin-Umschalter (bwack *shortboard* ohne ATtiny, Board 250469): 7 Kernals in Block 1–7, Block 0 = BASIC, Muster 000 nie, A13–A15 aktiv mit 0 V / 3,3 V getrieben. Noch nicht am echten C64C getestet.
 - `!rt` (Sperrzeit für beide Richtungen) wird gespeichert und geht bis 50 µs – z. B. `!rt10` für CIA-Nachbauten mit schwachen Pull-ups.
+- **Einstellungen im Browser:** neue Seite [1mhz.de/Pico64/konsole.html](https://1mhz.de/Pico64/konsole.html) (Web Serial, Chrome/Edge) – alles zum Anklicken, Ausgabe rechts oder unten, erklärte Befehlsliste. Dafür neu `!?` (alle Einstellungen als Datenzeilen), `!s` zeigt jetzt auch die Version.
 
 ### English
 
@@ -17,6 +18,7 @@ Pico64 Keyboard. Neueste Version zuerst.
 - **RESTORE 2 s = reset, keep holding to 4 s = hard reset** – now already while held (before: 1.5 s / 3 s on release). You see the reset while still holding.
 - **C64C mode `!km7`** for the 28-pin switch (bwack *shortboard* without ATtiny, board 250469): 7 kernals in blocks 1–7, block 0 = BASIC, pattern 000 never, A13–A15 driven with 0 V / 3.3 V. Not tested on a real C64C yet.
 - `!rt` (blank time for both directions) is stored and goes up to 50 µs – e.g. `!rt10` for CIA replicas with weak pull-ups.
+- **Settings in the browser:** new page [1mhz.de/Pico64/konsole.html](https://1mhz.de/Pico64/konsole.html) (Web Serial, Chrome/Edge) – everything by clicking, output right or below, explained command list. For it: new `!?` (all settings as data lines), `!s` now shows the version too.
 
 ## v0.15.0 – 2026-12-02
 
