@@ -28,5 +28,6 @@ void makro_abort(void);
 
 /** Console: !m list, !m<1..8> show, !m<n> <text> set, !m<n>- empty, !mr<n> record, !mp<n> play. */
 bool makro_command(const char *cmd, size_t len);
+void makro_dump(void);              // !? (web console): #mac <F 1..8> <text>
 
 #endif

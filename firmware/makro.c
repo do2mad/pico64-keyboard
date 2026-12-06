@@ -321,9 +321,8 @@ static int fkey_slot(char c) {
     return (f & 1) ? (f - 1) / 2 : 4 + f / 2 - 1;
 }
 
-static void print_slot(int slot) {
+static void print_slot_text(int slot) {
     uint16_t n = st.s.len[slot];
-    printf("CTRL + %s (%u key presses): ", slot_names[slot], n);
     for (uint16_t i = 0; i < n; i++) {
         uint16_t k = st.s.keys[slot][i];
         uint8_t code = (uint8_t)(k & 0x3F);
@@ -336,7 +335,21 @@ static void print_slot(int slot) {
         if (k & MOD_CMDR) printf("~cmdr-rel~");
         if (k & MOD_CTRL) printf("~ctrl-rel~");
     }
+}
+
+static void print_slot(int slot) {
+    printf("CTRL + %s (%u key presses): ", slot_names[slot], st.s.len[slot]);
+    print_slot_text(slot);
     printf("\n");
+}
+
+void makro_dump(void) {
+    for (int f = 1; f <= 8; f++) {
+        int slot = fkey_slot((char)('0' + f));
+        printf("#mac %d ", f);
+        print_slot_text(slot);
+        printf("\n");
+    }
 }
 
 static int set_text(int slot, const char *text, size_t n) {

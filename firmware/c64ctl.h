@@ -19,5 +19,6 @@ void c64ctl_poll(void);
 /** Console: !k status, !kk1 / !kk0 real C64 keyboard on / off, !k1 / !k0 on / off (stored), !kn<1..8> kernal, !kr reset, !kh hard reset, !km7 / !km8 C64C (7 kernals) / normal,
  *  !kt<ms> reset length. */
 bool c64ctl_command(const char *cmd, size_t len);
+void c64ctl_dump(void);             // !? (web console)
 
 #endif

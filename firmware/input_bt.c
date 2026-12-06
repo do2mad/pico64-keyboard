@@ -298,6 +298,18 @@ void input_bt_status(void) {
     }
 }
 
+void input_bt_dump(void) {
+    printf("#cfg keymap %d %s\n", keymap_mode == KEYMAP_SYMBOLIC_DE ? 0 : 1, keymap_mode_name(keymap_mode));
+    printf("#cfg scan %d\n", scanning ? 1 : 0);
+    printf("#info app %s\n", ble_service_connected() ? "verbunden" : "-");
+    for (int i = 0; i < MAX_DEV; i++) {
+        if (!devs[i].connected) continue;
+        uni_hid_device_t *d = uni_hid_device_get_instance_for_idx(i);
+        printf("#info bt %s %s\n", devs[i].kind == DEV_GAMEPAD ? "gamepad" : devs[i].kind == DEV_KEYBOARD ? "keyboard" : "other",
+               d ? d->name : "?");
+    }
+}
+
 void input_bt_forget_all(void) {
     printf("forgetting all paired keyboards / gamepads\n");
     uni_bt_del_keys_unsafe();

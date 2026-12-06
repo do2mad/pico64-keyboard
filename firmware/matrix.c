@@ -235,6 +235,7 @@ void matrix_start_c64(void) {
 }
 
 bool matrix_bidir(void) { return bidir_req; }
+uint32_t matrix_blank_us(void) { return blank_us; }
 
 // switch at once (core 1 releases its lines and starts over)
 static void set_bidir(bool on) {

@@ -410,6 +410,11 @@ void usb_mode_start(bool usb_keyboard) {
 
 bool usb_mode_active(void) { return usb_active; }
 
+void usb_mode_dump(void) {
+    for (int i = 0; i < OUT_COUNT; i++) printf("#opt usb %d %s\n", i, out_name[i]);
+    printf("#cfg usb %u\n", out_mode);
+}
+
 bool usb_mode_command(const char *cmd, size_t len) {
     // "!u" status, "!u0".."!u4" choose the output mode
     if (len < 2 || cmd[0] != '!' || tolower((unsigned char)cmd[1]) != 'u') return false;

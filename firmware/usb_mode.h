@@ -13,4 +13,6 @@ bool usb_mode_active(void);
 /** Console commands "!u" (status) and "!u0".."!u4" (output mode). */
 bool usb_mode_command(const char *cmd, size_t len);
 
+void usb_mode_dump(void);           // !? (web console): output names and the chosen one
+
 #endif

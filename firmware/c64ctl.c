@@ -437,6 +437,11 @@ static void status(void) {
            RESET_MS_MIN, RESET_MS_MAX);
 }
 
+void c64ctl_dump(void) {
+    printf("#cfg ctl %d\n#cfg kernal %d\n#cfg kt %u\n#cfg kk %d\n#cfg km %d\n", on ? 1 : 0, kernal + 1, reset_ms,
+           real_on ? 1 : 0, kmode7 ? 7 : 8);
+}
+
 bool c64ctl_command(const char *cmd, size_t len) {
     if (len < 2 || cmd[0] != '!' || (cmd[1] != 'k' && cmd[1] != 'K')) return false;
     char a = len > 2 ? (char)(cmd[2] | 0x20) : 0;

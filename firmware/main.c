@@ -14,6 +14,7 @@
 //   !b   scanning for new Bluetooth devices on/off
 //   !x   forget all paired Bluetooth keyboards / gamepads
 //   !u   USB keyboard mode status, !u0..!u4 choose its output (see usb_mode.c)
+//   !?   everything as "#" lines for the web console (konsole.html on the flash page)
 //   !r   both directions (reverse scans): status, !r1 on (default) / !r0 off (stored), !rt<us> blank time
 //   !m   macros on CTRL + F1..F8 (makro.c): list, !m<n> show, !m<n> <text> set, !m<n>- empty,
 //        !mr<n> record, !mp<n> play. On the keyboard: CTRL + F-key short = play, held 2 s = record.
@@ -57,10 +58,23 @@ static bool is_cmd(const char *cmd) {
     return true;
 }
 
+// "!?": everything for the web console (1mhz.de/Pico64/konsole.html), one "#" line each
+static void dump(void) {
+    printf("#dev pico64 " PICO64_VERSION "\n");
+    printf("#cfg bidir %d\n#cfg rt %lu\n#cfg log %d\n", matrix_bidir() ? 1 : 0, (unsigned long)matrix_blank_us(),
+           keys_debug() ? 1 : 0);
+    c64ctl_dump();
+    usb_mode_dump();
+    input_bt_dump();
+    makro_dump();
+    printf("#end\n");
+}
+
 static bool handle_command(void) {
     if (is_cmd("d"))  { keys_toggle_debug();        return true; }
     if (is_cmd("!p")) { input_bt_toggle_keymap();   return true; }
-    if (is_cmd("!s")) { input_bt_status();          return true; }
+    if (is_cmd("!s")) { printf("Pico64 Keyboard v" PICO64_VERSION "\n"); input_bt_status(); return true; }
+    if (is_cmd("!?")) { dump();                     return true; }
     if (is_cmd("!b")) { input_bt_toggle_scan();     return true; }
     if (is_cmd("!x")) { input_bt_forget_all();      return true; }
     if (usb_mode_command(line, line_len))           return true;

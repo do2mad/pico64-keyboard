@@ -16,4 +16,6 @@ void input_bt_status(void);
 void input_bt_forget_all(void);
 void input_bt_toggle_scan(void);
 
+void input_bt_dump(void);           // !? (web console)
+
 #endif
