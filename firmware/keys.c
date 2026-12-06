@@ -17,6 +17,7 @@
 #include "pico/time.h"
 
 #include "textfeed.h"
+#include "makro.h"
 
 // The KERNAL scans the keyboard every 1/60 s (16.7 ms).
 // App: a tap must survive at least three complete scans.
@@ -60,7 +61,7 @@ static void schedule(void);
 static void hold_done(btstack_timer_source_t *ts) {
     (void)ts;
     holding = false;
-    if (!textfeed_busy() && q_empty()) {      // cable keys may have changed meanwhile
+    if (!textfeed_busy() && !makro_busy() && q_empty()) {      // cable keys may have changed meanwhile
         kb_state_t s;
         merged(&s);
         matrix_apply(&s);
@@ -84,6 +85,14 @@ static void schedule(void) {
             feeding = true;
             matrix_apply(&s);
             hold(TEXT_HOLD_MS);
+            return;
+        }
+    } else if (makro_busy()) {           // macro (makro.c): its own press / release times
+        uint32_t ms;
+        if (makro_next(&s, &ms)) {
+            feeding = true;
+            matrix_apply(&s);
+            hold(ms);
             return;
         }
     }
@@ -114,7 +123,7 @@ void keys_init(void) {
 }
 
 void keys_post(keysrc_t src, const kb_state_t *s) {
-    if (src >= KEYSRC_COUNT || textfeed_busy()) return;   // the text feed owns the keyboard
+    if (src >= KEYSRC_COUNT || textfeed_busy() || makro_busy()) return;   // the text feed / macro owns the keyboard
     if (src == KEYSRC_WIRE) {
         // CBM2 Keyboard via cable: a real keyboard, the user holds the keys himself and
         // the sender debounces - show the state at once, no queue and no minimum times
@@ -143,7 +152,7 @@ void keys_release_source(keysrc_t src) {
         if (queue[r].src != src) { queue[w] = queue[r]; w = (uint8_t)((w + 1) % QUEUE_LEN); }
     q_head = w;
     memset(&current[src], 0, sizeof(current[src]));
-    if (!textfeed_busy()) {
+    if (!textfeed_busy() && !makro_busy()) {
         kb_state_t s;
         merged(&s);
         matrix_apply(&s);
@@ -152,6 +161,7 @@ void keys_release_source(keysrc_t src) {
 
 void keys_release_all(void) {
     textfeed_abort();
+    makro_abort();
     q_head = q_tail = 0;
     memset(current, 0, sizeof(current));
     kb_state_t none = {0};
@@ -168,6 +178,13 @@ bool keys_type_text(const char *text, size_t len) {
 }
 
 bool keys_text_busy(void) { return textfeed_busy(); }
+
+void keys_feed_start(void) {
+    // like keys_type_text: keys still held on other sources are released while the macro is typed
+    q_head = q_tail = 0;
+    memset(current, 0, sizeof(current));
+    schedule();
+}
 
 void keys_toggle_debug(void) {
     debug_log = !debug_log;

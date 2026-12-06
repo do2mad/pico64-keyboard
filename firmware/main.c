@@ -15,6 +15,8 @@
 //   !x   forget all paired Bluetooth keyboards / gamepads
 //   !u   USB keyboard mode status, !u0..!u4 choose its output (see usb_mode.c)
 //   !r   both directions (reverse scans): status, !r1 on (default) / !r0 off (stored), !rt<us> blank time
+//   !m   macros on CTRL + F1..F8 (makro.c): list, !m<n> show, !m<n> <text> set, !m<n>- empty,
+//        !mr<n> record, !mp<n> play. On the keyboard: CTRL + F-key short = play, held 2 s = record.
 //
 // USB keyboard mode: powered by USB and no C64 scanning the keyboard -> the
 // real C64 keyboard on the board becomes a USB keyboard (PC, Mac, MiSTer).
@@ -31,6 +33,7 @@
 
 #include "matrix.h"
 #include "c64ctl.h"
+#include "makro.h"
 #include "version.h"
 #include "keys.h"
 #include "joystick.h"
@@ -63,6 +66,7 @@ static bool handle_command(void) {
     if (usb_mode_command(line, line_len))           return true;
     if (matrix_bidir_command(line, line_len))       return true;
     if (c64ctl_command(line, line_len))             return true;
+    if (makro_command(line, line_len))              return true;
     return false;
 }
 
@@ -98,6 +102,7 @@ static void console_poll(btstack_timer_source_t *ts) {
 int main(void) {
     matrix_init();               // all C64 lines released first
     c64ctl_init();               // kernal lines (if switched on) before the C64's reset ends
+    makro_init();                // macros on CTRL + F1..F8 (flash)
 
     if (cyw43_arch_init()) return -1;
 

@@ -41,6 +41,7 @@ add_executable(pico64
     matrix.c
     settings.c
     c64ctl.c
+    makro.c
     keys.c
     keymap.c
     joystick.c

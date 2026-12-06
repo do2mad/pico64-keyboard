@@ -51,12 +51,14 @@
 #include <stdlib.h>
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
+#include "hardware/sync.h"
 #include "settings.h"
 #include "hardware/clocks.h"
 #include "hardware/pio.h"
 #include "c64ctl.pio.h"
 #include "keys.h"
 #include "version.h"
+#include "makro.h"
 
 #define PIN_RESET   18
 #define PIN_A13     19
@@ -209,6 +211,9 @@ static uint8_t real_rows[8];
 static uint64_t real_seen[8];
 static volatile int real_action = -1;    // 0..7 kernal, 8 reset, 9 hard reset (done in c64ctl_poll)
 static volatile uint32_t real_samples;
+#define REAL_Q_LEN 32
+static kb_state_t real_q[REAL_Q_LEN], real_last;   // changes of the real keys for makro.c
+static volatile uint8_t real_q_head, real_q_tail;
 
 static bool sniff_tick(repeating_timer_t *t) {
     (void)t;
@@ -223,7 +228,7 @@ static bool sniff_tick(repeating_timer_t *t) {
         real_seen[col] = now;
         real_samples++;
     }
-    if (!on || !real_on) return true;
+    if (!real_on) return true;
     // current real keys; rows low in 3+ columns = joystick / noise
     kb_state_t k = {0};
     uint8_t cnt[8] = {0};
@@ -234,6 +239,13 @@ static bool sniff_tick(repeating_timer_t *t) {
     }
     for (int r = 0; r < 8; r++)
         if (cnt[r] >= 3) for (int c = 0; c < 8; c++) k.cols[c] &= (uint8_t)~(1u << r);
+    // macros (makro.c): changes go to the main loop
+    if (memcmp(&k, &real_last, sizeof(k)) != 0) {
+        real_last = k;
+        uint8_t nh = (uint8_t)((real_q_head + 1) % REAL_Q_LEN);
+        if (nh != real_q_tail) { real_q[real_q_head] = k; __dmb(); real_q_head = nh; }
+    }
+    if (!on) return true;
     // real RESTORE: GP16 low while the Pico does not pull it itself
     bool restore = !gpio_get(PIN_RESTORE) && !gpio_is_dir_out(PIN_RESTORE);
     int a = restore_combo(&rst_real, &k, restore, now);
@@ -279,6 +291,12 @@ void c64ctl_poll(void) {
             keys_type_text(pending_text, strlen(pending_text));
         }
     }
+    while (real_q_tail != real_q_head) {               // real keys for the macros
+        __dmb();
+        makro_real(&real_q[real_q_tail]);
+        real_q_tail = (uint8_t)((real_q_tail + 1) % REAL_Q_LEN);
+    }
+    makro_poll();
     if (on && inj_last.restore)          // injected RESTORE held: reset / hard reset when the time is reached
         do_action(restore_combo(&rst_inj, &inj_last, true, time_us_64()));
     int a = real_action;
@@ -359,6 +377,7 @@ static void ctrl_cmdr_keys(kb_state_t *s) {
 
 void c64ctl_filter(kb_state_t *s) {
     ctrl_cmdr_keys(s);
+    if (!keys_text_busy() && !makro_busy()) makro_injected(s);   // CTRL + F-key: macros
     if (!on) return;
     inj_last = *s;
     do_action(restore_combo(&rst_inj, s, s->restore, time_us_64()));

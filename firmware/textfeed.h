@@ -14,5 +14,9 @@ bool textfeed_busy(void);
 void textfeed_abort(void);
 // Next keyboard state to show (press / release steps). Returns false when done.
 bool textfeed_next(kb_state_t *out);
+/** Macros (makro.c): the key presses of a text (same syntax), one state each. Not while typing. */
+size_t textfeed_parse(const char *text, size_t n, kb_state_t *out, size_t max);
+/** Macros: the text for one key (matrix code PA*8+PB) with / without SHIFT, false = none. */
+bool textfeed_key_text(uint8_t code, bool shift, char *out, size_t n);
 
 #endif

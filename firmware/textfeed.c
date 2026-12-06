@@ -11,6 +11,7 @@
 // Unknown characters are skipped.
 
 #include "textfeed.h"
+#include <stdio.h>
 #include <string.h>
 
 typedef struct { const char *tok; int8_t col, row; uint8_t shift; } token_t;
@@ -154,4 +155,39 @@ bool textfeed_next(kb_state_t *out) {
     active = false;                    // done: release everything
     memset(out, 0, sizeof(*out));
     return true;
+}
+
+size_t textfeed_parse(const char *text, size_t n, kb_state_t *out, size_t max) {
+    if (active || n > TEXTFEED_MAX) return 0;
+    memcpy(buf, text, n);
+    buf[n] = 0;
+    len = n;
+    pos = 0;
+    memset(&held, 0, sizeof(held));
+    size_t c = 0;
+    kb_state_t s;
+    while (c < max && parse_next(&s)) out[c++] = s;
+    len = pos = 0;
+    memset(&held, 0, sizeof(held));
+    return c;
+}
+
+bool textfeed_key_text(uint8_t code, bool shift, char *out, size_t n) {
+    int col = code >> 3, row = code & 7;
+    if (n < 2) return false;
+    for (int i = 0; i < 26; i++)
+        if (letters[i][0] == col && letters[i][1] == row) { out[0] = (char)((shift ? 'A' : 'a') + i); out[1] = 0; return true; }
+    if (!shift)
+        for (int i = 0; i < 10; i++)
+            if (digits[i][0] == col && digits[i][1] == row) { out[0] = (char)('0' + i); out[1] = 0; return true; }
+    for (size_t i = 0; i < sizeof(symbols) / sizeof(symbols[0]); i++)
+        if (symbols[i].col == col && symbols[i].row == row && (symbols[i].shift != 0) == shift) {
+            out[0] = symbols[i].c; out[1] = 0; return true;
+        }
+    for (size_t i = 0; i < sizeof(tokens) / sizeof(tokens[0]); i++)
+        if (tokens[i].col == col && tokens[i].row == row && (tokens[i].shift != 0) == shift) {
+            snprintf(out, n, "%s", tokens[i].tok);
+            return true;
+        }
+    return false;
 }

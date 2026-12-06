@@ -31,6 +31,8 @@ void keys_release_all(void);
 
 bool keys_type_text(const char *text, size_t len);   // false if busy / too long
 bool keys_text_busy(void);
+/** A macro (makro.c) was started: type it now. */
+void keys_feed_start(void);
 
 void keys_toggle_debug(void);
 bool keys_debug(void);
