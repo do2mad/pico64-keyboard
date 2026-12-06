@@ -22,7 +22,7 @@
 // Keys - RESTORE combinations (CTRL + C= of test1..6 and the F keys of test6/7 are gone - on the real
 // keyboard CTRL + digit changed the colour, F keys load a directory with JiffyDOS & co.):
 //   RESTORE + 1..8 = kernal 1..8 (on the real keyboard the digit is typed for a moment - the reset follows)
-//   RESTORE held 3 s = RESET;  held on to 5 s = hard reset (EXROM)  (0.15.1: was 1.5 / 3 s and done on
+//   RESTORE held 2 s = RESET;  held on to 4 s = hard reset (EXROM)  (0.15.1: was 1.5 / 3 s and done on
 //   release - now done while RESTORE is still held, so the reset on the screen shows that it was long
 //   enough; keep holding for the hard reset)
 // (like Sven Petersen's keyboard firmware). The real RESTORE is read on GP16 while the Pico does not
@@ -71,11 +71,11 @@
 static const uint8_t digit_pos[8][2] = {   // 1..8: { column, row }
     {7, 0}, {7, 3}, {1, 0}, {1, 3}, {2, 0}, {2, 3}, {3, 0}, {3, 3},
 };
-#define RESTORE_RESET_US 3000000
-#define RESTORE_HARD_US  5000000
+#define RESTORE_RESET_US 2000000
+#define RESTORE_HARD_US  4000000
 
 // RESTORE combinations: returns 0..7 kernal (RESTORE + 1..8, newly pressed), 8 reset (RESTORE held
-// 3 s), 9 hard reset (held on to 5 s), -1 nothing. st keeps the state per source. Called on every key
+// 2 s), 9 hard reset (held on to 4 s), -1 nothing. st keeps the state per source. Called on every key
 // change and also every few ms (c64ctl_poll), so the times are reached while RESTORE is held.
 typedef struct { bool restore; uint64_t since; uint8_t fprev; bool used; uint8_t level; } rst_state_t;
 static int restore_combo(rst_state_t *st, const kb_state_t *k, bool restore, uint64_t now) {
@@ -382,7 +382,7 @@ static void status(void) {
            kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
     pin_state();
     printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM\n");
-    printf("  RESTORE + 1..8 = kernal 1..8, RESTORE held 3 s = reset, held on to 5 s = hard reset\n");
+    printf("  RESTORE + 1..8 = kernal 1..8, RESTORE held 2 s = reset, held on to 4 s = hard reset\n");
     printf("  CTRL + C= + F3 = Pico64 info on the C64, CTRL + C= + F5 = this function on / off (app / BT keyboard)\n");
     printf("  real C64 keyboard: %s (!kk1 / !kk0), %s, %lu column samples\n", real_on ? "on" : "off",
            sniff_ok ? "watching the scan" : "not running", (unsigned long)real_samples);
