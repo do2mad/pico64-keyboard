@@ -9,10 +9,13 @@
 //
 //   CTRL + F1 / F3 / F5 / F7, with SHIFT F2 / F4 / F6 / F8:
 //     short          = type the macro (once all keys are released)
-//     held 2 s       = record into this key: the Pico64 types "f1 aufnahme" + SHIFT + RETURN, then
-//                      type as usual (it goes to the C64 as always) ...
+//     held 2 s       = record into this key: once all keys are released the Pico64 types
+//                      "f1 aufnahme jetzt, ende: ctrl+f1" + SHIFT + RETURN, and only then the recording
+//                      starts - type as usual (it goes to the C64 as always) ...
+//                      (Nothing can be shown while CTRL is still held: the real CTRL cannot be held
+//                      back, every typed key would become a CTRL key - colours, RVS.)
 //     while recording: CTRL + any F-key ends it, the Pico64 types "f1 ok 23 tasten".
-//   An empty key types "f1 leer".
+//   An empty key types "f1 leer, 2 s halten = aufnahme".
 //
 // Every newly pressed key is stored with the modifiers held (SHIFT, CTRL, C=). A modifier alone only
 // while another one is held (SHIFT + C= switches the character set). Played back with 70 ms pressed,
@@ -81,6 +84,7 @@ typedef struct {
 static src_t src_real = { .slot = -1 }, src_inj = { .slot = -1 };
 
 static int      rec_slot = -1;
+static int      arm_slot = -1;       // held 2 s: recording starts once the hint is typed
 static uint16_t rec[MAKRO_MAX];
 static uint16_t rec_n;
 
@@ -169,12 +173,19 @@ static void record_keys(const kb_state_t *now, const kb_state_t *before) {
     }
 }
 
+// the hint first, the recording starts in makro_poll once it is typed (keys typed meanwhile would
+// mix with it on the screen)
+static void record_arm(int slot) {
+    arm_slot = slot;
+    char t[40];
+    snprintf(t, sizeof(t), "%s aufnahme jetzt, ende: ctrl+%s", slot_names[slot], slot_names[slot]);
+    say_text(t);
+    printf("macro CTRL + %s: recording starts once the hint is typed\n", slot_names[slot]);
+}
+
 static void record_start(int slot) {
     rec_slot = slot;
     rec_n = 0;
-    char t[24];
-    snprintf(t, sizeof(t), "%s aufnahme", slot_names[slot]);
-    say_text(t);
     printf("macro CTRL + %s: recording - type on the keyboard, CTRL + an F-key ends it\n", slot_names[slot]);
 }
 
@@ -209,7 +220,7 @@ static void input(src_t *x, const kb_state_t *k) {
             if (held(k, fkeys[i]) && !held(&x->last, fkeys[i])) {
                 x->slot = i + (shift ? 4 : 0);
                 x->since = time_us_64();
-                x->done = rec_slot >= 0;
+                x->done = rec_slot >= 0 || arm_slot >= 0;
                 if (x->done) record_stop();
                 break;
             }
@@ -221,7 +232,7 @@ static void input(src_t *x, const kb_state_t *k) {
 static void hold_check(src_t *x) {
     if (x->slot < 0 || x->done || time_us_64() - x->since < HOLD_US) return;
     x->done = true;
-    if (rec_slot < 0 && play_slot < 0) record_start(x->slot);
+    if (rec_slot < 0 && arm_slot < 0 && play_slot < 0) record_arm(x->slot);
 }
 
 void makro_injected(kb_state_t *s) {
@@ -263,8 +274,8 @@ bool makro_next(kb_state_t *out, uint32_t *ms) {
 
 static void play(int slot) {
     if (st.s.len[slot] == 0) {
-        char t[16];
-        snprintf(t, sizeof(t), "%s leer", slot_names[slot]);
+        char t[40];
+        snprintf(t, sizeof(t), "%s leer, 2 s halten = aufnahme", slot_names[slot]);
         say_text(t);
         return;
     }
@@ -289,10 +300,15 @@ void makro_poll(void) {
         if (keys_type_text(say, strlen(say))) say_pending = false;
         return;
     }
+    if (arm_slot >= 0) {                               // hint typed: now the recording starts
+        record_start(arm_slot);
+        arm_slot = -1;
+        return;
+    }
     if (play_pending >= 0) {
         int slot = play_pending;
         play_pending = -1;
-        if (rec_slot < 0) play(slot);
+        if (rec_slot < 0 && arm_slot < 0) play(slot);
     }
 }
 
@@ -367,7 +383,7 @@ bool makro_command(const char *cmd, size_t len) {
     i++;
     if (op == 'r') {
         if (rec_slot >= 0) record_stop();
-        record_start(slot);
+        record_arm(slot);
     } else if (op == 'p') {
         if (play_slot >= 0 || keys_text_busy()) printf("busy\n");
         else play_pending = slot;
