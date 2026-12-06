@@ -230,7 +230,11 @@ from the app, Bluetooth keyboards and the CBM2 Keyboard.
 
 ## USB console
 
-Connect the Pico via USB while it sits in the C64 (the diode protects both sides) and open a
+**Easiest in the browser (from 0.15.1):** [1mhz.de/Pico64/konsole.html](https://1mhz.de/Pico64/konsole.html)
+– plug the Pico64 in via USB, “Connect” (Chrome / Edge). All settings, kernal switching and macros by
+clicking, type text on the C64, plus the output and an explained command list.
+
+Or the classic way: connect the Pico via USB while it sits in the C64 (the diode protects both sides) and open a
 terminal with 115200 baud, e.g. `screen /dev/tty.usbmodem* 115200` on a Mac.
 
 - Every line you type is typed on the C64, followed by RETURN (letters unshifted, tokens like
@@ -241,7 +245,8 @@ terminal with 115200 baud, e.g. `screen /dev/tty.usbmodem* 115200` on a Mac.
   `!b` search for new Bluetooth devices on/off, `!x` forget all paired keyboards / gamepads,
   `!u` USB keyboard mode (see above), `!r` both directions (status, `!r0` off / `!r1` on, stored;
   `!rt10` blank time in µs, 1–50, stored from 0.15.1 – helps e.g. with CIA replicas with weak
-  pull-ups), `!k` kernal switching and reset, `!m` macros (see above).
+  pull-ups), `!k` kernal switching and reset, `!m` macros (see above), `!?` all settings as data lines (for
+  the browser page).
 - The start-up message only shows if the terminal is already connected at power-on – `!s` and
   `!r` show the current state at any time.
 

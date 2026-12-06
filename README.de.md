@@ -231,7 +231,11 @@ C64-Tastatur**, mit App, Bluetooth-Tastatur und CBM2 Keyboard.
 
 ## USB-Konsole
 
-Pico per USB anschließen, während er im C64 steckt (die Diode schützt beide Seiten), und ein
+**Am bequemsten im Browser (ab 0.15.1):** [1mhz.de/Pico64/konsole.html](https://1mhz.de/Pico64/konsole.html)
+– Pico64 per USB anstecken, „Verbinden“ (Chrome / Edge). Alle Einstellungen, Kernal-Umschaltung und
+Makros zum Anklicken, Text auf dem C64 tippen, dazu die Ausgabe und eine erklärte Befehlsliste.
+
+Oder klassisch: Pico per USB anschließen, während er im C64 steckt (die Diode schützt beide Seiten), und ein
 Terminal mit 115200 Baud öffnen, z. B. auf dem Mac `screen /dev/tty.usbmodem* 115200`.
 
 - Jede eingegebene Zeile wird auf dem C64 getippt, danach RETURN (Buchstaben ungeshiftet,
@@ -242,7 +246,8 @@ Terminal mit 115200 Baud öffnen, z. B. auf dem Mac `screen /dev/tty.usbmodem* 1
   `!b` Suche nach neuen Bluetooth-Geräten an/aus, `!x` alle gekoppelten Tastaturen/Gamepads vergessen,
   `!u` USB-Tastatur-Modus (siehe oben), `!r` beide Richtungen (Status, `!r0` aus / `!r1` an,
   wird gespeichert; `!rt10` Sperrzeit in µs, 1–50, wird ab 0.15.1 gespeichert – hilft z. B. bei
-  CIA-Nachbauten mit schwachen Pull-ups), `!k` Kernal-Umschaltung und Reset, `!m` Makros (siehe oben).
+  CIA-Nachbauten mit schwachen Pull-ups), `!k` Kernal-Umschaltung und Reset, `!m` Makros (siehe oben), `!?` alle Einstellungen als
+  Datenzeilen (für die Browser-Seite).
 - Die Startmeldung erscheint nur, wenn das Terminal schon beim Einschalten verbunden ist –
   den aktuellen Stand zeigen jederzeit `!s` und `!r`.
 
