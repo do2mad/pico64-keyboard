@@ -51,6 +51,10 @@ USB versorgt wird.
 
 ![Verdrahtung](wiring.png)
 
+Fertige Platine V2 mit Pinbelegung (J1 = Tastaturanschluss CN1 des C64, gleiche Pin-Nummern, Pin 1 unten):
+
+![Pico64 Keyboard V2 mit Pinbelegung](../hardware/images/v2-pinout.de.jpg)
+
 | C64 CN1 | Signal | Widerstand | Pico | Pico-Pin |
 |---|---|---|---|---|
 | 13 | PA0 | 100 Ω | GP0 | 1 |
@@ -118,6 +122,9 @@ Alle **Open Drain** wie beim C64 selbst: auf Low gezogen oder frei, nie aktiv 5 
 - Ab Werk aus (`!k1` bzw. CTRL + C= + F5 schaltet ein) – Bedienung siehe [README](../README.de.md#kernal-umschaltung-und-reset).
 - Idee für eine spätere Platine: GP18–GP22 auf eine Stiftleiste führen.
 
+Bis dahin: eine abgewinkelte Stiftleiste direkt an Pin 24–29 des Pico löten (Pin 28 = GND bleibt frei),
+siehe rechts im [Foto der Platine](#verdrahtung).
+
 ### C64C: 28-Pin-Umschalter (ab 0.15.1)
 
 Für den C64C (Board 250469): Platine **C64-Switchless-Multi-Kernal-27C256-adapter** von bwack,
@@ -129,7 +136,7 @@ Variante *shortboard* ([GitHub](https://github.com/bwack/C64-Switchless-Multi-Ke
 | Pin 25 | GP19 | **A13** | Pin 3 |
 | Pin 26 | GP20 | **A14** | Pin 2 |
 | Pin 27 | GP21 | **A15** | Pin 6 |
-| GND | – | GND | Pin 4 |
+| (GND) | – | GND | Pin 4 – nicht nötig, Masse kommt über den C64 |
 
 - Pins 1, 5, 7 und 8 der Fassung bleiben frei. RESET wie oben über GP18, EXROM über GP22.
 - Konsole **`!km7`** (wird gespeichert): 7 Kernals in Block 1–7 des W27C512, Block 0 = BASIC.
@@ -137,7 +144,16 @@ Variante *shortboard* ([GitHub](https://github.com/bwack/C64-Switchless-Multi-Ke
   nach GND (1 kΩ, 3,3 kΩ, 560 Ω). Im C64C-Modus treibt der Pico64 sie deshalb aktiv mit 0 V / 3,3 V –
   ab dem Einschalten, auch bei ausgeschalteter Kernal-Funktion.
 - **U2 nur als 74LS08 oder 74HCT08** – ein 74HC08 erkennt 3,3 V nicht sicher als High.
-- Noch nicht am echten C64C getestet.
+- Am C64C mit Board 250469 getestet (12.12.2026, mit 74HCT08).
+
+Aufbau: Die drei Anschlüsse der ATtiny-Fassung (Pin 3, 2, 6) sind mit Drähten auf drei Stifte vorn
+an der Platine geführt (rot A13, grün A14, gelb A15):
+
+![bwack shortboard von oben, Drähte von der ATtiny-Fassung zu den Stiften A13–A15](../hardware/images/c64c-switch-top.jpg)
+
+| Unterseite mit 74HCT08 (U2), ATtiny (U1) nicht bestückt | Leerplatinen: Kernal Switcher und C64 shortboard V1.0 |
+|---|---|
+| ![Unterseite mit U2](../hardware/images/c64c-switch-bottom.jpg) | ![Leerplatinen](../hardware/images/c64c-switch-bare.jpg) |
 
 ### Warum diese Widerstände
 

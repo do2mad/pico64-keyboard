@@ -184,7 +184,7 @@ influence at all. Wiring: [docs/HARDWARE.md](docs/HARDWARE.md#kernal-switching-r
   `!kr` reset, `!kh` hard reset, `!kt250` reset length in ms (20–3000), `!kk0` / `!kk1` real C64
   keyboard off / on, `!km7` / `!km8` C64C mode with 7 kernals / normal.
 
-### C64C: 28-pin switch (from 0.15.1, not tested yet)
+### C64C: 28-pin switch (from 0.15.1, tested on board 250469)
 
 In the C64C (board 250469) BASIC and kernal share **one** 28-pin ROM. The board
 **C64-Switchless-Multi-Kernal-27C256-adapter** by bwack (*shortboard* variant,
@@ -201,6 +201,12 @@ whenever BASIC is accessed.
 - Fit only a **74LS08 or 74HCT08**, **not a 74HC08** (it needs about 3.5 V for high).
 - Wiring into the ATtiny socket: see [docs/HARDWARE.md](docs/HARDWARE.md#c64c-28-pin-switch-from-0151).
 - Sven's keyboard: choose the list with **7 kernals** in its menu "Kernal", Prev/Next then wrap at 7.
+  **In addition** the Pico64 itself must be set to `!km7` – the keyboard setting alone is not enough
+  (otherwise kernal 1 = BASIC, no cursor, and everything is shifted by one).
+- EPROM contents (W27C512, exactly 64 KB), every block 8 KB:
+  `cat basic.bin k1.bin k2.bin k3.bin k4.bin k5.bin k6.bin k7.bin > c64c.bin`
+  (block 0 = BASIC at 0x0000, kernal *n* at *n* × 0x2000). Do not use 16 KB files (BASIC + kernal
+  together, e.g. 251913-01); fill empty blocks with a copy of kernal 1.
 
 ## Macros on CTRL + F1 … F8
 

@@ -185,7 +185,7 @@ reine Eingänge und haben keinerlei Einfluss. Anschluss: [docs/HARDWARE.de.md](d
   `!kr` Reset, `!kh` Hard-Reset, `!kt250` Reset-Länge in ms (20–3000), `!kk0` / `!kk1` echte
   C64-Tastatur aus / an, `!km7` / `!km8` C64C-Modus mit 7 Kernals / normal.
 
-### C64C: 28-Pin-Umschalter (ab 0.15.1, noch ungetestet)
+### C64C: 28-Pin-Umschalter (ab 0.15.1, getestet am Board 250469)
 
 Beim C64C (Board 250469) stecken BASIC und Kernal in **einem** 28-poligen ROM. Dafür passt die
 Platine **C64-Switchless-Multi-Kernal-27C256-adapter** von bwack (Variante *shortboard*,
@@ -202,6 +202,12 @@ BASIC immer Block 0 gelesen wird.
 - Nur **74LS08 oder 74HCT08** bestücken, **kein 74HC08** (der braucht etwa 3,5 V für High).
 - Verdrahtung in die ATtiny-Fassung: siehe [docs/HARDWARE.de.md](docs/HARDWARE.de.md#c64c-28-pin-umschalter-ab-0151).
 - Svens Tastatur: im Menü „Kernal“ die Liste mit **7 Kernal** wählen, dann laufen Prev/Next bei 7 um.
+  **Zusätzlich** muss der Pico64 selbst auf `!km7` stehen – die Einstellung der Tastatur allein reicht
+  nicht (sonst ist Kernal 1 = BASIC, kein Cursor, und alles ist um eins verschoben).
+- EPROM-Inhalt (W27C512, genau 64 KB), jeder Block 8 KB:
+  `cat basic.bin k1.bin k2.bin k3.bin k4.bin k5.bin k6.bin k7.bin > c64c.bin`
+  (Block 0 = BASIC bei 0x0000, Kernal *n* bei *n* × 0x2000). Keine 16-KB-Dateien (BASIC + Kernal
+  zusammen, z. B. 251913-01) verwenden; leere Blöcke mit einer Kopie von Kernal 1 füllen.
 
 ## Makros auf CTRL + F1 … F8
 

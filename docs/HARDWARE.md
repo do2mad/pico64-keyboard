@@ -48,6 +48,10 @@ no current flows into the C64 when the C64 is off and the Pico is powered via US
 
 ![Wiring](wiring.png)
 
+Finished V2 board with pinout (J1 = the C64 keyboard connector CN1, same pin numbers, pin 1 at the bottom):
+
+![Pico64 Keyboard V2 with pinout](../hardware/images/v2-pinout.en.jpg)
+
 | C64 CN1 | Signal | Resistor | Pico | Pico pin |
 |---|---|---|---|---|
 | 13 | PA0 | 100 Ω | GP0 | 1 |
@@ -114,6 +118,9 @@ tolerant.
 - Off by default (`!k1` or CTRL + C= + F5 switches it on) – operation see the [README](../README.md#kernal-switching-and-reset).
 - Idea for a later PCB: bring GP18–GP22 out to a pin header.
 
+Until then: solder an angled pin header straight to pins 24–29 of the Pico (pin 28 = GND stays free),
+see the right side of the [board photo](#wiring).
+
 ### C64C: 28-pin switch (from 0.15.1)
 
 For the C64C (board 250469): bwack's board **C64-Switchless-Multi-Kernal-27C256-adapter**,
@@ -125,7 +132,7 @@ For the C64C (board 250469): bwack's board **C64-Switchless-Multi-Kernal-27C256-
 | pin 25 | GP19 | **A13** | pin 3 |
 | pin 26 | GP20 | **A14** | pin 2 |
 | pin 27 | GP21 | **A15** | pin 6 |
-| GND | – | GND | pin 4 |
+| (GND) | – | GND | pin 4 – not needed, ground comes through the C64 |
 
 - Socket pins 1, 5, 7 and 8 stay free. RESET as above via GP18, EXROM via GP22.
 - Console **`!km7`** (stored): 7 kernals in blocks 1–7 of the W27C512, block 0 = BASIC.
@@ -133,7 +140,16 @@ For the C64C (board 250469): bwack's board **C64-Switchless-Multi-Kernal-27C256-
   3.3 kΩ, 560 Ω). So in C64C mode the Pico64 drives them with 0 V / 3.3 V – from power-on, also
   while the kernal function is off.
 - **U2 only as 74LS08 or 74HCT08** – a 74HC08 does not take 3.3 V as a safe high.
-- Not tested on a real C64C yet.
+- Tested on a C64C with board 250469 (12 Dec 2026, with a 74HCT08).
+
+Build: the three ATtiny socket contacts (pins 3, 2, 6) are wired to three pins at the front of the
+board (red A13, green A14, yellow A15):
+
+![bwack shortboard from the top, wires from the ATtiny socket to the pins A13–A15](../hardware/images/c64c-switch-top.jpg)
+
+| Bottom side with 74HCT08 (U2), ATtiny (U1) not fitted | Bare boards: Kernal Switcher and C64 shortboard V1.0 |
+|---|---|
+| ![Bottom side with U2](../hardware/images/c64c-switch-bottom.jpg) | ![Bare boards](../hardware/images/c64c-switch-bare.jpg) |
 
 ### Why these resistors
 
