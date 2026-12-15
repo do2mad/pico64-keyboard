@@ -137,6 +137,7 @@ static int restore_combo(rst_state_t *st, const kb_state_t *k, bool restore, uin
         }
         uint8_t fresh = d & ~st->fprev;
         st->fprev = d;
+        if (c64u && d) st->used = true;          // M / F / P held with RESTORE: never a reset after it
         if (st->level == 0)
             for (int i = 0; i < 8; i++)
                 if (fresh & (1u << i)) { action = c64u ? A_MENU + i : i; st->used = true; break; }
@@ -271,6 +272,7 @@ static void button_pulse(uint pin) {
 static void reset_pulse(bool hard) {
     if (resetting) return;
     if (c64u && hard) { printf("C64U mode: no hard reset\n"); return; }
+    if (c64u && button_busy) { printf("C64U: reset ignored - menu / freeze / power line still pressed\n"); return; }
     resetting = true;
     reset_pin = c64u ? PIN_U_RESET : PIN_RESET;
     gpio_put(reset_pin, 0);
