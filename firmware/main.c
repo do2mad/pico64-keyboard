@@ -124,7 +124,7 @@ int main(void) {
     // power, a running C64 still shows itself by scanning the keyboard (a C64
     // that is switched off but connected pulls the lines low - also C64 mode).
     bool vbus = cyw43_arch_gpio_get(CYW43_WL_GPIO_VBUS_PIN);
-    bool usb_keyboard = vbus && !matrix_detect_c64(600, NULL);
+    bool usb_keyboard = vbus && !c64ctl_c64u_jumper() && !matrix_detect_c64(600, NULL);   // C64U jumper: always C64
 
     // USB: serial console (+ keyboard in USB keyboard mode); TinyUSB is run by
     // usb_mode.c every 1 ms
