@@ -38,6 +38,9 @@ Originaltastatur und Joysticks funktionieren weiter.
   Kernal-Umschalters, Reset und Hard-Reset (mit EXROM) – mit **RESTORE + 1 … 8** bzw. RESTORE lange
   halten, auch auf der **echten C64-Tastatur** (siehe [unten](#kernal-umschaltung-und-reset)); ab
   0.15.1 auch der **28-Pin-Umschalter für den C64C** (Board 250469, 7 Kernals)
+- **C64 Ultimate** (ab 0.15.2): der Pico64 am Tastaturanschluss des C64U, parallel zu dessen
+  Tastatur – **RESTORE + M / F / P** = Menü / Freeze / Ausschalten, RESTORE 2 s = Reset (siehe
+  [unten](#c64-ultimate-c64u-ab-0152))
 - **Makros auf CTRL + F1 … F8** (ab 0.15.1): auf der Tastatur aufnehmen und abspielen, auch auf der
   echten C64-Tastatur (siehe [unten](#makros-auf-ctrl--f1--f8))
 - USB-Tastatur ohne C64: die echte C64-Tastatur am Mac, PC oder MiSTer
@@ -46,7 +49,7 @@ Originaltastatur und Joysticks funktionieren weiter.
 
 ## Stand
 
-**v0.15.1 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
+**v0.15.2 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
 Bluetooth-Tastaturen, Gamepads und dem CBM2 Keyboard getestet. **Platine V2** mit dem Pico oben
 drauf (aufgelötet oder gesteckt) und der Buchse für das CBM2 Keyboard – KiCad-Projekt,
 Gerber-Dateien, Stückliste und Fotos in [hardware/](hardware/README.de.md). Bluetooth-Tastatur und
@@ -209,6 +212,37 @@ BASIC immer Block 0 gelesen wird.
   (Block 0 = BASIC bei 0x0000, Kernal *n* bei *n* × 0x2000). Keine 16-KB-Dateien (BASIC + Kernal
   zusammen, z. B. 251913-01) verwenden; leere Blöcke mit einer Kopie von Kernal 1 füllen.
 
+### C64 Ultimate (C64U) (ab 0.15.2)
+
+Im **C64 Ultimate** steckt der Pico64 auf dem Anschluss **„Keyboard“** des Mainboards. Die Tastatur des
+C64U hat einen eigenen Controller und hängt per USB-C am Mainboard – sie bleibt angeschlossen und
+funktioniert wie immer, der Pico64 tippt **parallel** dazu (App, Bluetooth-Tastatur, Svens Tastatur,
+CBM2 Keyboard). Statt Kernal-Leitungen bedient er die **Taster** des C64U:
+
+| Tasten | Wirkung | Pin |
+|---|---|---|
+| **RESTORE 2 s halten** | Reset (kein Hard-Reset) | GP20 |
+| **RESTORE + M** | Menü des C64U | GP19 |
+| **RESTORE + F** | Freeze | GP18 |
+| **RESTORE + P** | **Ausschalten** (Einschalter 5 s gedrückt) | GP21 |
+| Svens Tastatur: **RESTORE + Next / Prev** | Menü / Freeze (C64 Keyboard Pico ab 0.2.14) | |
+
+- **Jumper Pin 28 (GND) – Pin 29 (GP22)** auf dem Pico: beim Einschalten erkannt, dann ist der
+  C64U-Modus fest – der Pico64 startet **nie als USB-Tastatur** (auch nicht mit USB-Kabel) und lehnt
+  `!km7` / `!km8` ab. Ohne Jumper geht es auch mit `!kmu` (wird gespeichert), der Jumper ist aber
+  sicherer: der C64C-Modus würde A13–A15 aktiv treiben.
+- Die Funktion muss an sein: `!k1` oder **CTRL + C= + F5**.
+- M, F und P gehen zusammen mit RESTORE nicht an den C64U. Nach RESTORE + M / F / P kommt für diesen
+  Druck kein Reset mehr, auch wenn man RESTORE lange hält.
+- **Einschalten** geht nur mit dem echten Taster – der Pico64 wird aus dem C64U versorgt und ist
+  aus, solange der C64U aus ist.
+- **Svens Tastatur:** im Menü **„Kernal“ = „Aus“** stellen. Mit Kernal-Liste hält sie RESTORE 1 s für
+  Prev/Next zurück, RESTORE + M reagiert dann sehr träge.
+- Echte Taster für Reset, Menü, Freeze und den Einschalter (z. B. der Mad-Taster) dürfen parallel
+  angeschlossen bleiben – alle Leitungen werden nur nach GND gezogen.
+- Anschluss: [docs/HARDWARE.de.md](docs/HARDWARE.de.md#c64-ultimate-c64u-ab-0152). Konsole: `!kmu`,
+  `!kr` Reset, `!ku` Menü, `!kf` Freeze, `!kp` Ausschalten; `!k` zeigt den Modus und die Pins.
+
 ## Makros auf CTRL + F1 … F8
 
 Ab 0.15.1 merkt sich der Pico64 bis zu **8 Makros** mit je 500 Tasten – auf der **echten
@@ -263,6 +297,8 @@ Terminal mit 115200 Baud öffnen, z. B. auf dem Mac `screen /dev/tty.usbmodem* 1
   PA0–PA4 werden nur nach Masse gezogen oder losgelassen (Open-Drain), wie es ein Tastenschalter
   oder ein Joystick tut. Einzige Ausnahme: A13–A15 im C64C-Modus (`!km7`) mit 3,3 V zum 74LS08/74HCT08
   der bwack-Platine.
+- Im C64U-Modus werden GP18–GP21 ebenfalls nur nach GND gezogen, nie auf High – die Taster-Leitungen
+  des C64U haben 3,3 V.
 - Nur GP0–GP22 verwenden. GP26–GP28 sind **nicht** 5-V-tolerant, GP23–25 und GP29 gehören dem Funkchip.
 - Die 5-V-Toleranz gilt nur, solange der Pico versorgt ist – durch die Speisung aus dem C64 ist das immer der Fall.
 - Nachbau auf eigene Gefahr. Verdrahtung doppelt prüfen.

@@ -38,6 +38,9 @@ The original keyboard and both joysticks keep working.
   a kernal switch, reset and hard reset (with EXROM) – with **RESTORE + 1 … 8** or holding RESTORE,
   also on the **real C64 keyboard** (see [below](#kernal-switching-and-reset)); from 0.15.1 also the
   **28-pin switch for the C64C** (board 250469, 7 kernals)
+- **C64 Ultimate** (from 0.15.2): the Pico64 on the C64U's keyboard header, parallel to its own
+  keyboard – **RESTORE + M / F / P** = menu / freeze / power off, RESTORE 2 s = reset (see
+  [below](#c64-ultimate-c64u-from-0152))
 - **Macros on CTRL + F1 … F8** (from 0.15.1): recorded and played on the keyboard, also on the real
   C64 keyboard (see [below](#macros-on-ctrl--f1--f8))
 - USB keyboard without a C64: the real C64 keyboard on a Mac, PC or MiSTer
@@ -46,7 +49,7 @@ The original keyboard and both joysticks keep working.
 
 ## Status
 
-**v0.15.1 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
+**v0.15.2 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
 keyboards, gamepads and the CBM2 Keyboard. **PCB V2** with the Pico on top (soldered or plugged in)
 and the socket for the CBM2 Keyboard – KiCad project, Gerber files, parts list and photos in
 [hardware/](hardware/). Bluetooth keyboard and gamepad support still needs testing with more devices.
@@ -208,6 +211,37 @@ whenever BASIC is accessed.
   (block 0 = BASIC at 0x0000, kernal *n* at *n* × 0x2000). Do not use 16 KB files (BASIC + kernal
   together, e.g. 251913-01); fill empty blocks with a copy of kernal 1.
 
+### C64 Ultimate (C64U) (from 0.15.2)
+
+In the **C64 Ultimate** the Pico64 sits on the mainboard's **"Keyboard"** header. The C64U's keyboard
+has its own controller and connects to the mainboard by USB-C – it stays connected and works as
+always, the Pico64 types **in parallel** (app, Bluetooth keyboard, Sven's keyboard, CBM2 Keyboard).
+Instead of kernal lines it works the C64U's **buttons**:
+
+| Keys | Action | Pin |
+|---|---|---|
+| **hold RESTORE 2 s** | reset (no hard reset) | GP20 |
+| **RESTORE + M** | C64U menu | GP19 |
+| **RESTORE + F** | freeze | GP18 |
+| **RESTORE + P** | **power off** (power button held 5 s) | GP21 |
+| Sven's keyboard: **RESTORE + Next / Prev** | menu / freeze (C64 Keyboard Pico 0.2.14 or newer) | |
+
+- **Jumper pin 28 (GND) – pin 29 (GP22)** on the Pico: read at power-on, then the C64U mode is fixed –
+  the Pico64 **never starts as a USB keyboard** (not even with a USB cable) and refuses `!km7` / `!km8`.
+  Without the jumper `!kmu` works too (stored), but the jumper is safer: the C64C mode would drive
+  A13–A15.
+- The function must be on: `!k1` or **CTRL + C= + F5**.
+- M, F and P with RESTORE do not reach the C64U. After RESTORE + M / F / P there is no reset for that
+  press, however long RESTORE is held.
+- **Power on** only with the real button – the Pico64 is powered by the C64U and is off while the
+  C64U is off.
+- **Sven's keyboard:** set the menu **"Kernal" to "Aus"** (off). With a kernal list it holds RESTORE
+  back for 1 s for Prev/Next, RESTORE + M then reacts very slowly.
+- Real buttons for reset, menu, freeze and power (e.g. the Mad-Taster) may stay connected in parallel –
+  all lines are only pulled to GND.
+- Wiring: [docs/HARDWARE.md](docs/HARDWARE.md#c64-ultimate-c64u-from-0152). Console: `!kmu`,
+  `!kr` reset, `!ku` menu, `!kf` freeze, `!kp` power off; `!k` shows the mode and the pins.
+
 ## Macros on CTRL + F1 … F8
 
 From 0.15.1 the Pico64 keeps up to **8 macros** of 500 keys each – on the **real C64 keyboard**,
@@ -261,6 +295,7 @@ terminal with 115200 baud, e.g. `screen /dev/tty.usbmodem* 115200` on a Mac.
 - The Pico **never drives a C64 line high** (only exception: A13–A15 in C64C mode `!km7`, 3.3 V into
   the 74LS08/74HCT08 of bwack's board) – PB0–PB7, RESTORE and (for joystick 2) PA0–PA4
   are only pulled to GND or released (open drain), like a key switch or a joystick does.
+- In C64U mode GP18–GP21 are also only pulled to GND, never high – the C64U's button lines carry 3.3 V.
 - Use GP0–GP22 only. GP26–GP28 are **not** 5 V tolerant, GP23–25 and GP29 belong to the radio.
 - 5 V tolerance only applies while the Pico is powered – which it always is, because it is
   powered by the C64.

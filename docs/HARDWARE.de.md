@@ -122,7 +122,7 @@ Alle **Open Drain** wie beim C64 selbst: auf Low gezogen oder frei, nie aktiv 5 
 - Ab Werk aus (`!k1` bzw. CTRL + C= + F5 schaltet ein) – Bedienung siehe [README](../README.de.md#kernal-umschaltung-und-reset).
 - Idee für eine spätere Platine: GP18–GP22 auf eine Stiftleiste führen.
 
-Bis dahin: eine abgewinkelte Stiftleiste direkt an Pin 24–29 des Pico löten (Pin 28 = GND bleibt frei),
+Bis dahin: eine abgewinkelte Stiftleiste direkt an Pin 24–29 des Pico löten (Pin 28 = GND bleibt frei, im C64U kommt dort der Jumper zu Pin 29 drauf),
 siehe rechts im [Foto der Platine](#verdrahtung).
 
 ### C64C: 28-Pin-Umschalter (ab 0.15.1)
@@ -154,6 +154,33 @@ an der Platine geführt (rot A13, grün A14, gelb A15):
 | Unterseite mit 74HCT08 (U2), ATtiny (U1) nicht bestückt | Leerplatinen: Kernal Switcher und C64 shortboard V1.0 |
 |---|---|
 | ![Unterseite mit U2](../hardware/images/c64c-switch-bottom.jpg) | ![Leerplatinen](../hardware/images/c64c-switch-bare.jpg) |
+
+### C64 Ultimate (C64U) (ab 0.15.2)
+
+Der Pico64 steckt auf dem Anschluss **„Keyboard“** des C64U-Mainboards. Dieselben Pins wie für die
+Kernal-Umschaltung werden hier zu **Taster-Leitungen**:
+
+| Pico | GPIO | Signal | am C64U |
+|---|---|---|---|
+| Pin 24 | GP18 | **FREEZE** | Taster-Anschluss P4 |
+| Pin 25 | GP19 | **MENU** | Taster-Anschluss P4 |
+| Pin 26 | GP20 | **RESET** | Taster-Anschluss P4, „right“ (wie beim Mad-Taster) |
+| Pin 27 | GP21 | **POWER** | Einschalter-Leitung, **über eine Schottky-Diode** (s. u.) |
+| Pin 28 | GND | Jumper | **Jumper Pin 28 – Pin 29** = C64U-Modus |
+| Pin 29 | GP22 | Jumper | (EXROM wird im C64U nicht gebraucht) |
+
+- Die Leitungen haben **3,3 V** und werden wie von einem Taster **nur nach GND gezogen**
+  (Open Drain) – der Pico64 legt dort nie eine Spannung an. GND kommt über den Tastaturanschluss.
+- **Einschalter (GP21):** Schottky-Diode (z. B. 1N5817, BAT43, BAT85), **Kathode (Ring) an GP21**,
+  Anode an die Einschalter-Leitung. So kann der Pico64 die Leitung nur nach unten ziehen; Low ist dann
+  etwa 0,2–0,3 V. Die Leitung hat auch bei ausgeschaltetem C64U 3,3 V – gemessen 3,19 V mit dem
+  angeschlossenen (stromlosen) Pico, 3,28 V bei eingeschaltetem C64U, das Einschalten mit dem echten
+  Taster geht weiter normal. Der Pico64 hält die Leitung zum Ausschalten 5 s auf Low.
+- **Parallel** dürfen die echten Taster und der Mad-Taster angeschlossen bleiben. Der Mad-Taster
+  ignoriert lange Drücke (> 1,5 s), die 5 s zum Ausschalten lösen bei ihm keinen Reset aus.
+- **Jumper GP22 – GND:** wird beim Einschalten 100 µs mit dem internen Pull-up gelesen, danach ist der
+  Pin wieder frei. Mit Jumper ist der C64U-Modus fest (kein Start als USB-Tastatur, kein C64C-Modus).
+- Am C64U getestet (15.12.2026) mit Pico64 0.15.2 und C64 Keyboard Pico 0.2.14.
 
 ### Warum diese Widerstände
 
