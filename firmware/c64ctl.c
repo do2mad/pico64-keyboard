@@ -36,6 +36,11 @@
 // so they are NEVER driven high (a 3.3 V output against a pressed button would be a short).
 // GP21 / GP22 stay inputs. RESTORE held 2 s = reset, RESTORE + M = menu, RESTORE + F = freeze
 // (M / F do not reach the C64 while RESTORE is held); no hard reset (no EXROM).
+// The C64U's own keyboard is NOT on this header (it has its own PIC and talks over USB-C), so these
+// combinations come from the app / Bluetooth / the cable keyboards only.
+// A jumper GP22 (pin 29) - GND (pin 28) - both unused in a C64U - is read at power-on: set = C64U
+// mode, whatever is stored, and !km7 / !km8 are refused. The C64C mode also checks the lines before
+// it drives them (km7_lines_free).
 //
 // Keys - RESTORE combinations (CTRL + C= of test1..6 and the F keys of test6/7 are gone - on the real
 // keyboard CTRL + digit changed the colour, F keys load a directory with JiffyDOS & co.):
@@ -102,6 +107,9 @@ static const uint8_t c64u_pos[2][2] = {    // C64U mode: M = menu, F = freeze { 
 #define PIN_FREEZE 20
 #define BUTTON_MS  250                    // C64U menu / freeze pulse
 static bool c64u;                         // C64U mode: GP18..20 = RESET / MENU / FREEZE buttons
+static bool c64u_jumper;                  // jumper GP22 (pin 29) - GND (pin 28) at power-on: C64U mode, fixed
+static bool km7_driving;                  // C64C mode: we drive A13..A15 right now (checked before)
+static bool km7_blocked;                  // C64C mode refused: a line had an outside pull-up
 #define RESTORE_RESET_US 2000000
 #define RESTORE_HARD_US  4000000
 
@@ -153,12 +161,37 @@ static bool lines_driven;               // A13..A15 are set by us (since power-o
 static void release_all(void) {          // all five pins inputs, output value 0 (open drain)
     for (uint p = PIN_RESET; p <= PIN_EXROM; p++) { gpio_set_dir(p, GPIO_IN); gpio_put(p, 0); }
     lines_driven = false;
+    km7_driving = false;
+}
+
+// C64C mode safety (0.15.2): before A13..A15 are driven with 3.3 V for the first time, each line is
+// released and read with the Pico's pull-down (~50 kOhm). On bwack's board only the RGB LED (with its
+// resistor) hangs on them, so they read low. A line that reads high has an outside pull-up - a kernal
+// switch with pull-ups or the buttons of a C64U - and must never be driven high (a pressed button
+// would short the output). Then nothing is driven and the mode is refused until it is chosen again.
+static bool km7_lines_free(void) {
+    bool ok = true;
+    for (int b = 0; b < 3; b++) { gpio_set_dir(PIN_A13 + b, GPIO_IN); gpio_put(PIN_A13 + b, 0); gpio_pull_down(PIN_A13 + b); }
+    busy_wait_us(100);
+    for (int b = 0; b < 3; b++) {
+        if (gpio_get(PIN_A13 + b)) ok = false;
+        gpio_disable_pulls(PIN_A13 + b);
+    }
+    return ok;
 }
 
 static void set_kernal_lines(void) {
     if (c64u) { release_all(); return; }               // C64U: no kernal lines, never driven
+    if (kmode7 && !km7_driving && (km7_blocked || !km7_lines_free())) {
+        km7_blocked = true;
+        release_all();
+        printf("C64C mode REFUSED: A13..A15 have an outside pull-up (C64U buttons or a switch with pull-ups) -\n"
+               "  lines released, nothing driven. Wrong board? !km8 = 8 kernals (open drain)\n");
+        return;
+    }
     if (kmode7) {                                       // C64C: bank = kernal + 1 (1..7), driven 0 / 3.3 V
         if (kernal > 6) kernal = 0;
+        km7_driving = true;
         uint8_t bank = (uint8_t)(kernal + 1);
         for (int b = 0; b < 3; b++) {
             gpio_put(PIN_A13 + b, (bank >> b) & 1);
@@ -392,6 +425,17 @@ void c64ctl_init(void) {
         gpio_disable_pulls(p);
     }
     load();
+    // jumper GP22 (pin 29) - GND (pin 28): C64U. Read with the pull-up for a moment only (on a C64 the
+    // EXROM line has 5 V, the pull-up must not stay on against it).
+    gpio_pull_up(PIN_EXROM);
+    busy_wait_us(100);
+    c64u_jumper = !gpio_get(PIN_EXROM);
+    gpio_disable_pulls(PIN_EXROM);
+    if (c64u_jumper) {
+        c64u = true;
+        kmode7 = false;
+        printf("[c64ctl] jumper GP22 - GND: C64U mode (GP18 reset, GP19 menu, GP20 freeze)\n");
+    }
     if (c64u) release_all();                 // C64U: buttons, never driven
     else if (on || kmode7) set_kernal_lines();   // power-on: the C64's own reset is still running (C64C: never floating)
 }
@@ -486,7 +530,7 @@ static void status(void) {
         printf("C64U buttons: %s, reset %u ms, menu / freeze %u ms\n", on ? "on" : "off (pins released)", reset_ms, BUTTON_MS);
         pin_state();
         printf("  GP18 RESET, GP19 MENU, GP20 FREEZE (open drain to the C64U's 3.3 V buttons), GP21 / GP22 unused\n");
-        printf("  mode: C64U (!kmu / !km8 / !km7)\n");
+        printf("  mode: C64U %s\n", c64u_jumper ? "by the jumper GP22 - GND (fixed)" : "(!kmu, stored; jumper GP22 - GND fixes it)");
         printf("  RESTORE held 2 s = reset, RESTORE + M = menu, RESTORE + F = freeze\n");
         printf("  CTRL + C= + F3 = Pico64 info on the C64, CTRL + C= + F5 = this function on / off (app / BT keyboard)\n");
         printf("  real C64 keyboard: %s (!kk1 / !kk0), %s, %lu column samples\n", real_on ? "on" : "off",
@@ -500,7 +544,8 @@ static void status(void) {
            kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
     pin_state();
     printf("  GP18 RESET, GP19 A13, GP20 A14, GP21 A15, GP22 EXROM\n");
-    printf("  mode: %s (!km8 / !km7)\n", kmode7 ? "C64C 28-pin switch, 7 kernals = banks 1..7, lines driven 0 / 3.3 V"
+    if (km7_blocked) printf("  C64C mode REFUSED: outside pull-up on A13..A15 - nothing driven\n");
+    printf("  mode: %s (!km8 / !km7 / !kmu)\n", kmode7 ? "C64C 28-pin switch, 7 kernals = banks 1..7, lines driven 0 / 3.3 V"
                                                   : "8 kernals, open drain (pull-ups on the switch)");
     printf("  RESTORE + 1..8 = kernal 1..8, RESTORE held 2 s = reset, held on to 4 s = hard reset\n");
     printf("  CTRL + C= + F3 = Pico64 info on the C64, CTRL + C= + F5 = this function on / off (app / BT keyboard)\n");
@@ -512,8 +557,8 @@ static void status(void) {
 }
 
 void c64ctl_dump(void) {
-    printf("#cfg ctl %d\n#cfg kernal %d\n#cfg kt %u\n#cfg kk %d\n#cfg km %s\n", on ? 1 : 0, kernal + 1, reset_ms,
-           real_on ? 1 : 0, c64u ? "u" : kmode7 ? "7" : "8");
+    printf("#cfg ctl %d\n#cfg kernal %d\n#cfg kt %u\n#cfg kk %d\n#cfg km %s\n#cfg kj %d\n", on ? 1 : 0, kernal + 1, reset_ms,
+           real_on ? 1 : 0, c64u ? "u" : kmode7 ? "7" : "8", c64u_jumper ? 1 : 0);
 }
 
 bool c64ctl_command(const char *cmd, size_t len) {
@@ -523,6 +568,10 @@ bool c64ctl_command(const char *cmd, size_t len) {
     if (a == 'k' && len == 4 && (cmd[3] == '0' || cmd[3] == '1')) {
         real_on = cmd[3] == '1';
         printf("real C64 keyboard %s%s\n", real_on ? "on" : "off", save() ? " - stored" : " (NOT stored)");
+        return true;
+    }
+    if (a == 'm' && len == 4 && c64u_jumper) {
+        printf("C64U jumper (GP22 - GND) is set - the mode stays C64U. Remove the jumper and power off / on.\n");
         return true;
     }
     if (a == 'm' && len == 4 && (cmd[3] | 0x20) == 'u') {
@@ -536,6 +585,7 @@ bool c64ctl_command(const char *cmd, size_t len) {
     }
     if (a == 'm' && len == 4 && (cmd[3] == '7' || cmd[3] == '8')) {
         bool m7 = cmd[3] == '7';
+        if (m7) km7_blocked = false;                    // chosen again: check the lines again
         if (c64u) {                                     // from C64U back to a kernal switch
             c64u = false;
             kmode7 = !m7;                               // force the change below
