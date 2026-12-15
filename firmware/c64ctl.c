@@ -29,6 +29,14 @@
 // kernal switch is off (!k0), so they never float. Wires into the ATtiny socket: GP19 (A13) -> pin 3,
 // GP20 (A14) -> pin 2, GP21 (A15) -> pin 6, GND -> pin 4. RESET as before via GP18.
 //
+// C64U mode (!kmu, 0.15.2): the Pico64 inside a Commodore 64 Ultimate, next to its own keyboard.
+// No kernal switch - the three lines go to the C64U's buttons instead (3.3 V lines with their own
+// pull-ups, a button pulls them to GND): GP18 = RESET, GP19 = MENU, GP20 = FREEZE. Strictly open
+// drain: the output value is set to 0 before every pulse and the pins are released at power-on,
+// so they are NEVER driven high (a 3.3 V output against a pressed button would be a short).
+// GP21 / GP22 stay inputs. RESTORE held 2 s = reset, RESTORE + M = menu, RESTORE + F = freeze
+// (M / F do not reach the C64 while RESTORE is held); no hard reset (no EXROM).
+//
 // Keys - RESTORE combinations (CTRL + C= of test1..6 and the F keys of test6/7 are gone - on the real
 // keyboard CTRL + digit changed the colour, F keys load a directory with JiffyDOS & co.):
 //   RESTORE + 1..8 = kernal 1..8 (on the real keyboard the digit is typed for a moment - the reset follows)
@@ -83,6 +91,17 @@
 static const uint8_t digit_pos[8][2] = {   // 1..8: { column, row }
     {7, 0}, {7, 3}, {1, 0}, {1, 3}, {2, 0}, {2, 3}, {3, 0}, {3, 3},
 };
+static const uint8_t c64u_pos[2][2] = {    // C64U mode: M = menu, F = freeze { column, row }
+    {4, 4}, {2, 5},
+};
+#define A_RESET  8
+#define A_HARD   9
+#define A_MENU   10
+#define A_FREEZE 11
+#define PIN_MENU   19                     // C64U mode
+#define PIN_FREEZE 20
+#define BUTTON_MS  250                    // C64U menu / freeze pulse
+static bool c64u;                         // C64U mode: GP18..20 = RESET / MENU / FREEZE buttons
 #define RESTORE_RESET_US 2000000
 #define RESTORE_HARD_US  4000000
 
@@ -95,16 +114,20 @@ static int restore_combo(rst_state_t *st, const kb_state_t *k, bool restore, uin
     if (restore && !st->restore) { st->since = now; st->used = false; st->fprev = 0; st->level = 0; }
     if (restore) {
         uint8_t d = 0;
-        for (int i = 0; i < 8; i++) if (k->cols[digit_pos[i][0]] & (1u << digit_pos[i][1])) d |= (uint8_t)(1u << i);
+        if (c64u) {
+            for (int i = 0; i < 2; i++) if (k->cols[c64u_pos[i][0]] & (1u << c64u_pos[i][1])) d |= (uint8_t)(1u << i);
+        } else {
+            for (int i = 0; i < 8; i++) if (k->cols[digit_pos[i][0]] & (1u << digit_pos[i][1])) d |= (uint8_t)(1u << i);
+        }
         uint8_t fresh = d & ~st->fprev;
         st->fprev = d;
         if (st->level == 0)
             for (int i = 0; i < 8; i++)
-                if (fresh & (1u << i)) { action = i; st->used = true; break; }
+                if (fresh & (1u << i)) { action = c64u ? A_MENU + i : i; st->used = true; break; }
         if (action < 0 && !st->used) {
             uint64_t t = now - st->since;
-            if (st->level == 0 && t >= RESTORE_RESET_US)     { action = 8; st->level = 1; }
-            else if (st->level == 1 && t >= RESTORE_HARD_US) { action = 9; st->level = 2; st->used = true; }
+            if (st->level == 0 && t >= RESTORE_RESET_US)     { action = A_RESET; st->level = 1; if (c64u) st->used = true; }
+            else if (st->level == 1 && t >= RESTORE_HARD_US) { action = A_HARD; st->level = 2; st->used = true; }
         }
     }
     st->restore = restore;
@@ -127,7 +150,13 @@ static bool resetting;
 // (0.15.0-test9 released them when switched off: with pull-ups that is kernal 8, the C64 crashed).
 static bool lines_driven;               // A13..A15 are set by us (since power-on or a kernal switch)
 
+static void release_all(void) {          // all five pins inputs, output value 0 (open drain)
+    for (uint p = PIN_RESET; p <= PIN_EXROM; p++) { gpio_set_dir(p, GPIO_IN); gpio_put(p, 0); }
+    lines_driven = false;
+}
+
 static void set_kernal_lines(void) {
+    if (c64u) { release_all(); return; }               // C64U: no kernal lines, never driven
     if (kmode7) {                                       // C64C: bank = kernal + 1 (1..7), driven 0 / 3.3 V
         if (kernal > 6) kernal = 0;
         uint8_t bank = (uint8_t)(kernal + 1);
@@ -155,6 +184,7 @@ static void switch_off(void) {
 // switched on at run time: if the lines were free, the running kernal is kernal 8 (all high) -
 // that is what we remember, the lines stay free until a kernal is chosen
 static void switch_on(void) {
+    if (c64u) return;
     if (!lines_driven) kernal = kmode7 ? 0 : 7;
 }
 
@@ -176,9 +206,30 @@ static int64_t reset_end(alarm_id_t id, void *data) {
     return 0;
 }
 
+// C64U: MENU / FREEZE button pressed for BUTTON_MS (open drain, value 0 set first)
+static volatile bool button_busy;
+static int64_t button_end(alarm_id_t id, void *data) {
+    (void)id;
+    gpio_set_dir((uint)(uintptr_t)data, GPIO_IN);
+    button_busy = false;
+    return 0;
+}
+
+static void button_pulse(uint pin) {
+    if (!c64u || button_busy || resetting) return;
+    button_busy = true;
+    gpio_put(pin, 0);
+    gpio_set_dir(pin, GPIO_OUT);
+    if (add_alarm_in_ms(BUTTON_MS, button_end, (void *)(uintptr_t)pin, true) < 0) button_end(0, (void *)(uintptr_t)pin);
+    printf("C64U %s (%u ms)\n", pin == PIN_MENU ? "menu" : "freeze", BUTTON_MS);
+}
+
 static void reset_pulse(bool hard) {
     if (resetting) return;
+    if (c64u && hard) { printf("C64U mode: no hard reset\n"); return; }
     resetting = true;
+    gpio_put(PIN_RESET, 0);
+    gpio_put(PIN_EXROM, 0);
     if (hard) gpio_set_dir(PIN_EXROM, GPIO_OUT);     // EXROM low first
     gpio_set_dir(PIN_RESET, GPIO_OUT);
     uint32_t ms = reset_ms < SWITCH_DELAY_MS + 20 ? SWITCH_DELAY_MS + 20 : reset_ms;   // room for the kernal switch
@@ -203,6 +254,7 @@ static void load(void) {
     settings_t s = settings_get();
     on = s.ctl_on == 1;
     kmode7 = s.kmode7 == 1;
+    c64u = s.kmode7 == 2;
     kernal = s.kernal < (kmode7 ? 7 : 8) ? s.kernal : 0;
     reset_ms = (s.reset_ms >= RESET_MS_MIN && s.reset_ms <= RESET_MS_MAX) ? s.reset_ms : RESET_MS_DEF;
     real_on = s.ctl_real != 0;          // 0xFF (never stored) = on
@@ -214,7 +266,7 @@ static bool save(void) {
     s.kernal = kernal;
     s.reset_ms = reset_ms;
     s.ctl_real = real_on ? 1 : 0;
-    s.kmode7 = kmode7 ? 1 : 0;
+    s.kmode7 = c64u ? 2 : kmode7 ? 1 : 0;
     return settings_save(&s) == 0;
 }
 
@@ -296,7 +348,7 @@ static void sniff_start(void) {
 }
 
 void c64ctl_poll(void) {
-    static const char *const names[10] = { "1", "2", "3", "4", "5", "6", "7", "8", "R", "H" };
+    static const char *const names[8] = { "1", "2", "3", "4", "5", "6", "7", "8" };
     if (toggle_pending) {                // CTRL + C= + F5, done here like the console command
         toggle_pending = false;
         on = !on;
@@ -327,9 +379,9 @@ void c64ctl_poll(void) {
     if (a < 0) return;
     real_action = -1;
     if (!on || !real_on) return;
-    printf("C64 keyboard: %s%s\n", a < 8 ? "kernal " : "", a < 8 ? names[a] : a == 8 ? "reset" : "hard reset");
-    if (a < 8) choose_kernal(a);
-    else reset_pulse(a == 9);
+    printf("C64 keyboard: %s%s\n", a < 8 ? "kernal " : "", a < 8 ? names[a] : a == A_RESET ? "reset" :
+           a == A_HARD ? "hard reset" : a == A_MENU ? "C64U menu" : "C64U freeze");
+    do_action(a);
 }
 
 void c64ctl_start(void) { if (!sniff_ok) sniff_start(); }
@@ -340,11 +392,13 @@ void c64ctl_init(void) {
         gpio_disable_pulls(p);
     }
     load();
-    if (on || kmode7) set_kernal_lines();   // power-on: the C64's own reset is still running (C64C: never floating)
+    if (c64u) release_all();                 // C64U: buttons, never driven
+    else if (on || kmode7) set_kernal_lines();   // power-on: the C64's own reset is still running (C64C: never floating)
 }
 
 static void choose_kernal(int k) {
     if (resetting) return;
+    if (c64u) { printf("C64U mode: no kernal switch\n"); return; }
     if (kmode7 && k > 6) { printf("C64C mode: only kernal 1..7\n"); return; }
     pending_kernal = (uint8_t)k;
     uint8_t old = kernal;
@@ -359,7 +413,9 @@ static void choose_kernal(int k) {
 static void do_action(int a) {
     if (a < 0) return;
     if (a < 8) choose_kernal(a);
-    else reset_pulse(a == 9);
+    else if (a == A_MENU) button_pulse(PIN_MENU);
+    else if (a == A_FREEZE) button_pulse(PIN_FREEZE);
+    else reset_pulse(a == A_HARD);
 }
 
 // CTRL + C= + F3 / F5 (injected keys): text typed later, when the keys are released
@@ -380,8 +436,10 @@ static void queue_text(const char *t) {
 
 static void info_text(void) {
     char t[64];
-    snprintf(t, sizeof(t), "pico64 v%s beide richtungen %s, kernal %d %s", PICO64_VERSION,
-             matrix_bidir() ? "an" : "aus", kernal + 1, on ? "an" : "aus");
+    if (c64u) snprintf(t, sizeof(t), "pico64 v%s beide richtungen %s, c64u-tasten %s", PICO64_VERSION,
+                       matrix_bidir() ? "an" : "aus", on ? "an" : "aus");
+    else snprintf(t, sizeof(t), "pico64 v%s beide richtungen %s, kernal %d %s", PICO64_VERSION,
+                  matrix_bidir() ? "an" : "aus", kernal + 1, on ? "an" : "aus");
     queue_text(t);
 }
 
@@ -406,21 +464,37 @@ void c64ctl_filter(kb_state_t *s) {
     if (!on) return;
     inj_last = *s;
     do_action(restore_combo(&rst_inj, s, s->restore, time_us_64()));
-    if (s->restore)                                   // 1..8 with RESTORE do not reach the C64
+    if (s->restore && c64u)                           // M / F with RESTORE do not reach the C64
+        for (int i = 0; i < 2; i++) s->cols[c64u_pos[i][0]] &= (uint8_t)~(1u << c64u_pos[i][1]);
+    else if (s->restore)                              // 1..8 with RESTORE do not reach the C64
         for (int i = 0; i < 8; i++) s->cols[digit_pos[i][0]] &= (uint8_t)~(1u << digit_pos[i][1]);
 }
 
 static void pin_state(void) {
     static const char *const nm[5] = { "RESET", "A13", "A14", "A15", "EXROM" };
+    static const char *const nu[5] = { "RESET", "MENU", "FREEZE", "GP21", "GP22" };
     printf("  pins now:");
     for (int i = 0; i < 5; i++) {
         uint p = PIN_RESET + (uint)i;
-        printf(" %s=%s", nm[i], gpio_is_dir_out(p) ? "LOW(driven)" : (gpio_get(p) ? "high" : "low(ext)"));
+        printf(" %s=%s", c64u ? nu[i] : nm[i], gpio_is_dir_out(p) ? "LOW(driven)" : (gpio_get(p) ? "high" : "low(ext)"));
     }
     printf("\n");
 }
 
 static void status(void) {
+    if (c64u) {
+        printf("C64U buttons: %s, reset %u ms, menu / freeze %u ms\n", on ? "on" : "off (pins released)", reset_ms, BUTTON_MS);
+        pin_state();
+        printf("  GP18 RESET, GP19 MENU, GP20 FREEZE (open drain to the C64U's 3.3 V buttons), GP21 / GP22 unused\n");
+        printf("  mode: C64U (!kmu / !km8 / !km7)\n");
+        printf("  RESTORE held 2 s = reset, RESTORE + M = menu, RESTORE + F = freeze\n");
+        printf("  CTRL + C= + F3 = Pico64 info on the C64, CTRL + C= + F5 = this function on / off (app / BT keyboard)\n");
+        printf("  real C64 keyboard: %s (!kk1 / !kk0), %s, %lu column samples\n", real_on ? "on" : "off",
+               sniff_ok ? "watching the scan" : "not running", (unsigned long)real_samples);
+        printf("  !k1 on / !k0 off (stored), !kr reset, !ku menu, !kf freeze, !kt<ms> reset length %d..%d\n",
+               RESET_MS_MIN, RESET_MS_MAX);
+        return;
+    }
     printf("kernal switch / reset: %s, kernal %d (A13 %s, A14 %s, A15 %s), reset %u ms\n",
            on ? "on" : (lines_driven ? "off (kernal lines kept until power-off)" : "off (pins released)"), kernal + 1,
            kernal & 1 ? "high" : "low", kernal & 2 ? "high" : "low", kernal & 4 ? "high" : "low", reset_ms);
@@ -438,8 +512,8 @@ static void status(void) {
 }
 
 void c64ctl_dump(void) {
-    printf("#cfg ctl %d\n#cfg kernal %d\n#cfg kt %u\n#cfg kk %d\n#cfg km %d\n", on ? 1 : 0, kernal + 1, reset_ms,
-           real_on ? 1 : 0, kmode7 ? 7 : 8);
+    printf("#cfg ctl %d\n#cfg kernal %d\n#cfg kt %u\n#cfg kk %d\n#cfg km %s\n", on ? 1 : 0, kernal + 1, reset_ms,
+           real_on ? 1 : 0, c64u ? "u" : kmode7 ? "7" : "8");
 }
 
 bool c64ctl_command(const char *cmd, size_t len) {
@@ -451,8 +525,23 @@ bool c64ctl_command(const char *cmd, size_t len) {
         printf("real C64 keyboard %s%s\n", real_on ? "on" : "off", save() ? " - stored" : " (NOT stored)");
         return true;
     }
+    if (a == 'm' && len == 4 && (cmd[3] | 0x20) == 'u') {
+        if (c64u) { printf("already C64U mode\n"); return true; }
+        c64u = true;
+        kmode7 = false;
+        release_all();                                  // at once: no line may stay driven (C64C mode drove them high)
+        bool ok = save();
+        printf("C64U mode: GP18 RESET, GP19 MENU, GP20 FREEZE, open drain%s\n", ok ? " - stored" : " (NOT stored)");
+        return true;
+    }
     if (a == 'm' && len == 4 && (cmd[3] == '7' || cmd[3] == '8')) {
         bool m7 = cmd[3] == '7';
+        if (c64u) {                                     // from C64U back to a kernal switch
+            c64u = false;
+            kmode7 = !m7;                               // force the change below
+            kernal = 0;
+            printf("WARNING: kernal lines again - not inside a C64U (GP19 / GP20 go to its buttons)\n");
+        }
         if (m7 != kmode7) {
             kmode7 = m7;
             if (kernal > (kmode7 ? 6 : 7)) kernal = 0;
@@ -473,7 +562,9 @@ bool c64ctl_command(const char *cmd, size_t len) {
         printf("kernal switch / reset %s%s\n", on ? "on" : "off", save() ? " - stored" : " (NOT stored)");
         return true;
     }
-    if (!on && (a == 'n' || a == 'r' || a == 'h')) { printf("switched off - !k1 switches it on\n"); return true; }
+    if (!on && (a == 'n' || a == 'r' || a == 'h' || a == 'u' || a == 'f')) { printf("switched off - !k1 switches it on\n"); return true; }
+    if (a == 'u' && len == 3) { if (c64u) button_pulse(PIN_MENU); else printf("only in C64U mode (!kmu)\n"); return true; }
+    if (a == 'f' && len == 3) { if (c64u) button_pulse(PIN_FREEZE); else printf("only in C64U mode (!kmu)\n"); return true; }
     if (a == 'n' && len == 4 && cmd[3] >= '1' && cmd[3] <= '8') { choose_kernal(cmd[3] - '1'); return true; }
     if (a == 'r' && len == 3) { reset_pulse(false); return true; }
     if (a == 'h' && len == 3) { reset_pulse(true); return true; }
