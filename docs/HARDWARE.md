@@ -118,7 +118,7 @@ tolerant.
 - Off by default (`!k1` or CTRL + C= + F5 switches it on) – operation see the [README](../README.md#kernal-switching-and-reset).
 - Idea for a later PCB: bring GP18–GP22 out to a pin header.
 
-Until then: solder an angled pin header straight to pins 24–29 of the Pico (pin 28 = GND stays free),
+Until then: solder an angled pin header straight to pins 24–29 of the Pico (pin 28 = GND stays free, in the C64U it takes the jumper to pin 29),
 see the right side of the [board photo](#wiring).
 
 ### C64C: 28-pin switch (from 0.15.1)
@@ -150,6 +150,33 @@ board (red A13, green A14, yellow A15):
 | Bottom side with 74HCT08 (U2), ATtiny (U1) not fitted | Bare boards: Kernal Switcher and C64 shortboard V1.0 |
 |---|---|
 | ![Bottom side with U2](../hardware/images/c64c-switch-bottom.jpg) | ![Bare boards](../hardware/images/c64c-switch-bare.jpg) |
+
+### C64 Ultimate (C64U) (from 0.15.2)
+
+The Pico64 sits on the C64U mainboard's **"Keyboard"** header. The pins used for kernal switching
+become **button lines** here:
+
+| Pico | GPIO | Signal | on the C64U |
+|---|---|---|---|
+| pin 24 | GP18 | **FREEZE** | button header P4 |
+| pin 25 | GP19 | **MENU** | button header P4 |
+| pin 26 | GP20 | **RESET** | button header P4, "right" (as with the Mad-Taster) |
+| pin 27 | GP21 | **POWER** | power button line, **through a Schottky diode** (see below) |
+| pin 28 | GND | jumper | **jumper pin 28 – pin 29** = C64U mode |
+| pin 29 | GP22 | jumper | (EXROM is not used in the C64U) |
+
+- The lines carry **3.3 V** and are, like a button does, **only pulled to GND** (open drain) – the
+  Pico64 never puts a voltage on them. GND comes through the keyboard header.
+- **Power button (GP21):** Schottky diode (e.g. 1N5817, BAT43, BAT85), **cathode (stripe) to GP21**,
+  anode to the power button line. The Pico64 can then only pull the line down; low is about
+  0.2–0.3 V. The line carries 3.3 V even with the C64U off – measured 3.19 V with the (unpowered) Pico
+  connected, 3.28 V with the C64U on; switching on with the real button still works normally. To
+  switch off the Pico64 holds the line low for 5 s.
+- The real buttons and the Mad-Taster may stay connected **in parallel**. The Mad-Taster ignores long
+  presses (> 1.5 s), the 5 s for power off give no reset there.
+- **Jumper GP22 – GND:** read at power-on for 100 µs with the internal pull-up, then the pin is free
+  again. With the jumper the C64U mode is fixed (no start as a USB keyboard, no C64C mode).
+- Tested on a C64U (2026-12-15) with Pico64 0.15.2 and C64 Keyboard Pico 0.2.14.
 
 ### Why these resistors
 

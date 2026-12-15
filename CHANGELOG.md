@@ -2,6 +2,24 @@
 
 Pico64 Keyboard. Neueste Version zuerst.
 
+## v0.15.2 – 2026-12-15
+
+### Deutsch
+
+- **C64 Ultimate (C64U):** der Pico64 am Tastaturanschluss des C64U, parallel zu dessen USB-Tastatur. Statt Kernal-Leitungen bedient er die Taster: **RESTORE 2 s** = Reset (GP20), **RESTORE + M** = Menü (GP19), **RESTORE + F** = Freeze (GP18), **RESTORE + P** = Ausschalten (GP21, Einschalter 5 s, über eine Schottky-Diode). Alles Open Drain nach GND, die Leitungen haben 3,3 V. M / F / P mit RESTORE gehen nicht an den C64U, danach kommt für diesen Druck kein Reset. Echte Taster und der Mad-Taster dürfen parallel bleiben.
+- **Jumper Pin 28 – 29 (GND – GP22):** beim Einschalten erkannt → C64U-Modus fest, kein Start als USB-Tastatur (auch mit USB-Kabel), `!km7` / `!km8` werden abgelehnt. Ohne Jumper: `!kmu` (gespeichert).
+- Konsole: `!kmu`, `!ku` Menü, `!kf` Freeze, `!kp` Ausschalten; `!k` und `!?` zeigen Modus und Jumper (`#cfg km u`, `#cfg kj`).
+- **C64C-Modus sicherer:** bevor der Pico64 A13–A15 treibt, prüft er, dass keine Leitung von außen hochgezogen wird – sonst lehnt er ab und treibt nichts.
+- Mit Svens Tastatur (C64 Keyboard Pico 0.2.14): **RESTORE + Next / Prev** = Menü / Freeze, im Tastatur-Menü „Kernal“ = „Aus“.
+
+### English
+
+- **C64 Ultimate (C64U):** the Pico64 on the C64U's keyboard header, parallel to its USB keyboard. Instead of kernal lines it works the buttons: **RESTORE 2 s** = reset (GP20), **RESTORE + M** = menu (GP19), **RESTORE + F** = freeze (GP18), **RESTORE + P** = power off (GP21, power button 5 s, through a Schottky diode). All open drain to GND, the lines carry 3.3 V. M / F / P with RESTORE do not reach the C64U, and there is no reset for that press afterwards. Real buttons and the Mad-Taster may stay in parallel.
+- **Jumper pins 28 – 29 (GND – GP22):** read at power-on → C64U mode fixed, no start as a USB keyboard (even with a USB cable), `!km7` / `!km8` are refused. Without the jumper: `!kmu` (stored).
+- Console: `!kmu`, `!ku` menu, `!kf` freeze, `!kp` power off; `!k` and `!?` show the mode and the jumper (`#cfg km u`, `#cfg kj`).
+- **C64C mode safer:** before the Pico64 drives A13–A15 it checks that no line is pulled up from outside – otherwise it refuses and drives nothing.
+- With Sven's keyboard (C64 Keyboard Pico 0.2.14): **RESTORE + Next / Prev** = menu / freeze, keyboard menu "Kernal" = "Aus" (off).
+
 ## v0.15.1 – 2026-12-06
 
 ### Deutsch
