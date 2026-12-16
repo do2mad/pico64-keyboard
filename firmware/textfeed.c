@@ -52,6 +52,17 @@ static size_t   len, pos;
 static bool     active;
 static bool     release_next;     // after a press step comes a release step
 static kb_state_t held;           // modifiers held via ~xxx-psh~
+static bool     key_pending;      // SHIFT / CTRL / C= went out alone first, the key comes next
+static kb_state_t pending;
+
+// only SHIFT / CTRL / C= of a state
+static void mods_only(const kb_state_t *s, kb_state_t *m) {
+    static const uint8_t mods[4][2] = { { KB_LSHIFT_COL, KB_LSHIFT_ROW }, { KB_RSHIFT_COL, KB_RSHIFT_ROW },
+                                        { KB_CTRL_COL, KB_CTRL_ROW }, { KB_CMDR_COL, KB_CMDR_ROW } };
+    memset(m, 0, sizeof(*m));
+    for (int i = 0; i < 4; i++)
+        if ((s->cols[mods[i][0]] >> mods[i][1]) & 1) kb_press(m, mods[i][0], mods[i][1]);
+}
 
 static bool starts(const char *tok) {
     size_t n = strlen(tok);
@@ -65,6 +76,7 @@ bool textfeed_start(const char *text, size_t n) {
     len = n;
     pos = 0;
     release_next = false;
+    key_pending = false;
     memset(&held, 0, sizeof(held));
     active = true;
     return true;
@@ -148,7 +160,25 @@ bool textfeed_next(kb_state_t *out) {
         release_next = false;
         return true;
     }
+    if (key_pending) {
+        key_pending = false;
+        *out = pending;
+        release_next = true;
+        return true;
+    }
     if (parse_next(out)) {
+        // a character with SHIFT (CTRL, C=): the modifier goes down one step before the key, like
+        // real typing - pressed in the same moment the C64U sometimes scanned the key without SHIFT
+        kb_state_t m, mh;
+        mods_only(out, &m);
+        mods_only(&held, &mh);
+        if (memcmp(&m, &mh, sizeof(m)) != 0 && memcmp(&m, out, sizeof(m)) != 0) {
+            pending = *out;
+            key_pending = true;
+            *out = m;
+            for (int i = 0; i < 8; i++) out->cols[i] |= held.cols[i];
+            return true;
+        }
         release_next = true;
         return true;
     }
