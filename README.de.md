@@ -42,7 +42,7 @@ Originaltastatur und Joysticks funktionieren weiter.
   Kernal-Umschalters, Reset und Hard-Reset (mit EXROM) – mit **RESTORE + 1 … 8** bzw. RESTORE lange
   halten, auch auf der **echten C64-Tastatur** (siehe [unten](#kernal-umschaltung-und-reset)); ab
   0.15.1 auch der **28-Pin-Umschalter für den C64C** (Board 250469, 7 Kernals)
-- **C64 Ultimate** (ab 0.15.2): der Pico64 am Tastaturanschluss des C64U, parallel zu dessen
+- **C64 Ultimate** (ab 0.15.3): der Pico64 am Tastaturanschluss des C64U, parallel zu dessen
   Tastatur – **RESTORE + M / F / P** = Menü / Freeze / Ausschalten, RESTORE 2 s = Reset (siehe
   [unten](#c64-ultimate-c64u-ab-0152))
 - **Makros auf CTRL + F1 … F8** (ab 0.15.1): auf der Tastatur aufnehmen und abspielen, auch auf der
@@ -53,7 +53,7 @@ Originaltastatur und Joysticks funktionieren weiter.
 
 ## Stand
 
-**v0.15.2 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
+**v0.15.3 – funktioniert.** An einem Brotkasten-C64 mit iPhone und Android-Handy,
 Bluetooth-Tastaturen, Gamepads und dem CBM2 Keyboard getestet. **Platine V2** mit dem Pico oben
 drauf (aufgelötet oder gesteckt) und der Buchse für das CBM2 Keyboard – KiCad-Projekt,
 Gerber-Dateien, Stückliste und Fotos in [hardware/](hardware/README.de.md). Bluetooth-Tastatur und
@@ -216,7 +216,7 @@ BASIC immer Block 0 gelesen wird.
   (Block 0 = BASIC bei 0x0000, Kernal *n* bei *n* × 0x2000). Keine 16-KB-Dateien (BASIC + Kernal
   zusammen, z. B. 251913-01) verwenden; leere Blöcke mit einer Kopie von Kernal 1 füllen.
 
-### C64 Ultimate (C64U) (ab 0.15.2)
+### C64 Ultimate (C64U) (ab 0.15.3)
 
 Im **C64 Ultimate** steckt der Pico64 auf dem Anschluss **„Keyboard“** des Mainboards. Die Tastatur des
 C64U hat einen eigenen Controller und hängt per USB-C am Mainboard – sie bleibt angeschlossen und

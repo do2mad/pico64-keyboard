@@ -42,7 +42,7 @@ The original keyboard and both joysticks keep working.
   a kernal switch, reset and hard reset (with EXROM) – with **RESTORE + 1 … 8** or holding RESTORE,
   also on the **real C64 keyboard** (see [below](#kernal-switching-and-reset)); from 0.15.1 also the
   **28-pin switch for the C64C** (board 250469, 7 kernals)
-- **C64 Ultimate** (from 0.15.2): the Pico64 on the C64U's keyboard header, parallel to its own
+- **C64 Ultimate** (from 0.15.3): the Pico64 on the C64U's keyboard header, parallel to its own
   keyboard – **RESTORE + M / F / P** = menu / freeze / power off, RESTORE 2 s = reset (see
   [below](#c64-ultimate-c64u-from-0152))
 - **Macros on CTRL + F1 … F8** (from 0.15.1): recorded and played on the keyboard, also on the real
@@ -53,7 +53,7 @@ The original keyboard and both joysticks keep working.
 
 ## Status
 
-**v0.15.2 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
+**v0.15.3 – working.** Tested on a breadbin C64 with an iPhone and an Android phone, Bluetooth
 keyboards, gamepads and the CBM2 Keyboard. **PCB V2** with the Pico on top (soldered or plugged in)
 and the socket for the CBM2 Keyboard – KiCad project, Gerber files, parts list and photos in
 [hardware/](hardware/). Bluetooth keyboard and gamepad support still needs testing with more devices.
@@ -215,7 +215,7 @@ whenever BASIC is accessed.
   (block 0 = BASIC at 0x0000, kernal *n* at *n* × 0x2000). Do not use 16 KB files (BASIC + kernal
   together, e.g. 251913-01); fill empty blocks with a copy of kernal 1.
 
-### C64 Ultimate (C64U) (from 0.15.2)
+### C64 Ultimate (C64U) (from 0.15.3)
 
 In the **C64 Ultimate** the Pico64 sits on the mainboard's **"Keyboard"** header. The C64U's keyboard
 has its own controller and connects to the mainboard by USB-C – it stays connected and works as

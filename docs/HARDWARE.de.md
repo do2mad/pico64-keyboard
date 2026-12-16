@@ -155,7 +155,7 @@ an der Platine geführt (rot A13, grün A14, gelb A15):
 |---|---|
 | ![Unterseite mit U2](../hardware/images/c64c-switch-bottom.jpg) | ![Leerplatinen](../hardware/images/c64c-switch-bare.jpg) |
 
-### C64 Ultimate (C64U) (ab 0.15.2)
+### C64 Ultimate (C64U) (ab 0.15.3)
 
 Der Pico64 steckt auf dem Anschluss **„Keyboard“** des C64U-Mainboards. Dieselben Pins wie für die
 Kernal-Umschaltung werden hier zu **Taster-Leitungen**:
@@ -180,7 +180,7 @@ Kernal-Umschaltung werden hier zu **Taster-Leitungen**:
   ignoriert lange Drücke (> 1,5 s), die 5 s zum Ausschalten lösen bei ihm keinen Reset aus.
 - **Jumper GP22 – GND:** wird beim Einschalten 100 µs mit dem internen Pull-up gelesen, danach ist der
   Pin wieder frei. Mit Jumper ist der C64U-Modus fest (kein Start als USB-Tastatur, kein C64C-Modus).
-- Am C64U getestet (15.12.2026) mit Pico64 0.15.2 und C64 Keyboard Pico 0.2.14.
+- Am C64U getestet (15./16.12.2026) mit Pico64 0.15.3 und C64 Keyboard Pico 0.2.16.
 
 ![Pico64 im C64 Ultimate auf dem Anschluss „Keyboard“](../hardware/images/c64u-overview.jpg)
 
