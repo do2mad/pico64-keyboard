@@ -151,7 +151,7 @@ board (red A13, green A14, yellow A15):
 |---|---|
 | ![Bottom side with U2](../hardware/images/c64c-switch-bottom.jpg) | ![Bare boards](../hardware/images/c64c-switch-bare.jpg) |
 
-### C64 Ultimate (C64U) (from 0.15.2)
+### C64 Ultimate (C64U) (from 0.15.3)
 
 The Pico64 sits on the C64U mainboard's **"Keyboard"** header. The pins used for kernal switching
 become **button lines** here:
@@ -176,7 +176,7 @@ become **button lines** here:
   presses (> 1.5 s), the 5 s for power off give no reset there.
 - **Jumper GP22 – GND:** read at power-on for 100 µs with the internal pull-up, then the pin is free
   again. With the jumper the C64U mode is fixed (no start as a USB keyboard, no C64C mode).
-- Tested on a C64U (2026-12-15) with Pico64 0.15.2 and C64 Keyboard Pico 0.2.14.
+- Tested on a C64U (2026-12-15/16) with Pico64 0.15.3 and C64 Keyboard Pico 0.2.16.
 
 ![Pico64 in the C64 Ultimate on the "Keyboard" header](../hardware/images/c64u-overview.jpg)
 

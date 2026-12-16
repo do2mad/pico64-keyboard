@@ -2,6 +2,24 @@
 
 Pico64 Keyboard. Neueste Version zuerst.
 
+## v0.15.3 – 2026-12-16
+
+### Deutsch
+
+Erste Veröffentlichung seit v0.15.1 – enthält auch 0.15.2 (unten, nicht einzeln veröffentlicht): C64 Ultimate
+(Reset, Menü, Freeze, Ausschalten über die Taster), Jumper für den C64U-Modus, Sicherung auf der Einstellungsseite.
+
+- **SHIFT kommt nicht mehr abhanden:** bei den eigenen Makros (CTRL + F-Taste) und bei Texten aus der App geht SHIFT (CTRL, C=) vor der Taste runter und danach hoch, wie beim Tippen von Hand. Vorher kam am C64U ab und zu „lo“ statt „lO“ an.
+- Passt zu C64 Keyboard Pico 0.2.16 und CBM2 Keyboard 0.5.4 / C64 Keyboard 0.2.4 (F-Tasten-Sätze, mehrere Pico64 je Tastatur).
+
+### English
+
+First release since v0.15.1 – includes 0.15.2 (below, not released on its own): C64 Ultimate (reset, menu,
+freeze, power off through the buttons), jumper for the C64U mode, backup on the settings page.
+
+- **SHIFT no longer gets lost:** for the own macros (CTRL + F key) and texts from the app, SHIFT (CTRL, C=) goes down before the key and up after it, like typing by hand. Before, the C64U sometimes got "lo" instead of "lO".
+- Goes with C64 Keyboard Pico 0.2.16 and CBM2 Keyboard 0.5.4 / C64 Keyboard 0.2.4 (F-key sets, several Pico64 per keyboard).
+
 ## v0.15.2 – 2026-12-15
 
 ### Deutsch

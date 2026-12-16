@@ -45,6 +45,7 @@
 #define HOLD_US    2000000
 #define PRESS_MS   70
 #define RELEASE_MS 50
+#define MOD_MS     25          // modifiers alone before / after the key
 
 // one key press: matrix code PA*8+PB (bits 0..5) and the modifiers (bits 8..10)
 #define MOD_SHIFT 0x100
@@ -90,7 +91,8 @@ static uint16_t rec_n;
 
 static int      play_slot = -1;
 static uint16_t play_pos;
-static bool     play_pressed;
+static uint8_t  play_phase;      // 0 up, 1 modifiers only, 2 key down, 3 modifiers only after
+static uint16_t play_key;
 static int      play_pending = -1;   // CTRL + F-key released: played once all keys are released
 
 static bool     save_pending;
@@ -250,22 +252,47 @@ bool makro_busy(void) { return play_slot >= 0; }
 
 void makro_abort(void) { play_slot = -1; }
 
+static void press_mods(kb_state_t *s, uint16_t k) {
+    if (k & MOD_SHIFT) kb_press(s, KB_LSHIFT_COL, KB_LSHIFT_ROW);
+    if (k & MOD_CTRL)  kb_press(s, KB_CTRL_COL, KB_CTRL_ROW);
+    if (k & MOD_CMDR)  kb_press(s, KB_CMDR_COL, KB_CMDR_ROW);
+}
+
+// SHIFT / CTRL / C= go down MOD_MS before the key and up MOD_MS after it, like real typing (pressed
+// in the same moment the C64U sometimes scanned the key without SHIFT)
 bool makro_next(kb_state_t *out, uint32_t *ms) {
     if (play_slot < 0) return false;
     memset(out, 0, sizeof(*out));
-    if (play_pressed) {
-        play_pressed = false;
+    bool mods = (play_key & (MOD_SHIFT | MOD_CTRL | MOD_CMDR)) != 0;
+    if (play_phase == 1) {
+        press_mods(out, play_key);
+        kb_press_code(out, (uint8_t)(play_key & 0x3F));
+        play_phase = 2;
+        *ms = PRESS_MS;
+        return true;
+    }
+    if (play_phase == 2 && mods) {
+        press_mods(out, play_key);
+        play_phase = 3;
+        *ms = MOD_MS;
+        return true;
+    }
+    if (play_phase >= 2) {
+        play_phase = 0;
         *ms = RELEASE_MS;
         return true;
     }
     if (play_pos < st.s.len[play_slot]) {
-        uint16_t k = st.s.keys[play_slot][play_pos++];
-        kb_press_code(out, (uint8_t)(k & 0x3F));
-        if (k & MOD_SHIFT) kb_press(out, KB_LSHIFT_COL, KB_LSHIFT_ROW);
-        if (k & MOD_CTRL)  kb_press(out, KB_CTRL_COL, KB_CTRL_ROW);
-        if (k & MOD_CMDR)  kb_press(out, KB_CMDR_COL, KB_CMDR_ROW);
-        play_pressed = true;
-        *ms = PRESS_MS;
+        play_key = st.s.keys[play_slot][play_pos++];
+        if (play_key & (MOD_SHIFT | MOD_CTRL | MOD_CMDR)) {
+            press_mods(out, play_key);
+            play_phase = 1;
+            *ms = MOD_MS;
+        } else {
+            kb_press_code(out, (uint8_t)(play_key & 0x3F));
+            play_phase = 2;
+            *ms = PRESS_MS;
+        }
         return true;
     }
     play_slot = -1;                                    // done
@@ -281,7 +308,7 @@ static void play(int slot) {
     }
     play_slot = slot;
     play_pos = 0;
-    play_pressed = false;
+    play_phase = 0;
     keys_feed_start();
     printf("macro CTRL + %s: %u key presses\n", slot_names[slot], st.s.len[slot]);
 }
