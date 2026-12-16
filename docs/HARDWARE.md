@@ -178,6 +178,12 @@ become **button lines** here:
   again. With the jumper the C64U mode is fixed (no start as a USB keyboard, no C64C mode).
 - Tested on a C64U (2026-12-15) with Pico64 0.15.2 and C64 Keyboard Pico 0.2.14.
 
+![Pico64 in the C64 Ultimate on the "Keyboard" header](../hardware/images/c64u-overview.jpg)
+
+| Jumper pins 28–29 (pink) and the wires on GP18–GP21 | Button lines: Pico64 (red, yellow, blue) together with the existing buttons |
+|---|---|
+| ![Pico64 with jumper and wires](../hardware/images/c64u-pico64-jumper.jpg) | ![Button lines on the mainboard](../hardware/images/c64u-button-wires.jpg) |
+
 ### Why these resistors
 
 All 17 resistors are **100 Ω**.

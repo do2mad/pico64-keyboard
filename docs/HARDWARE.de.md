@@ -182,6 +182,12 @@ Kernal-Umschaltung werden hier zu **Taster-Leitungen**:
   Pin wieder frei. Mit Jumper ist der C64U-Modus fest (kein Start als USB-Tastatur, kein C64C-Modus).
 - Am C64U getestet (15.12.2026) mit Pico64 0.15.2 und C64 Keyboard Pico 0.2.14.
 
+![Pico64 im C64 Ultimate auf dem Anschluss „Keyboard“](../hardware/images/c64u-overview.jpg)
+
+| Jumper Pin 28–29 (rosa) und die Drähte an GP18–GP21 | Taster-Leitungen: Pico64 (rot, gelb, blau) zusammen mit den vorhandenen Tastern |
+|---|---|
+| ![Pico64 mit Jumper und Drähten](../hardware/images/c64u-pico64-jumper.jpg) | ![Taster-Leitungen am Mainboard](../hardware/images/c64u-button-wires.jpg) |
+
 ### Warum diese Widerstände
 
 Alle 17 Widerstände sind **100 Ω**.

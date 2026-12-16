@@ -14,6 +14,10 @@ matrix in software. Apart from the Pico you only need **17 resistors and one dio
 shifters and no crosspoint switch, because GPIO 0–25 of the RP2350 are 5 V tolerant.
 The original keyboard and both joysticks keep working.
 
+![Pico64 Keyboard V2 with pinout](hardware/images/v2-pinout.en.jpg)
+
+*V2 PCB with pinout – fitting, kernal switch and C64U see [docs/HARDWARE.md](docs/HARDWARE.md).*
+
 ![Wiring](docs/wiring.png)
 
 ## Features

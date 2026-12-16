@@ -14,6 +14,10 @@ Software nach. Außer dem Pico braucht es nur **17 Widerstände und eine Diode**
 Pegelwandler und kein Koppelfeld-Chip, denn GPIO 0–25 des RP2350 sind 5-V-tolerant.
 Originaltastatur und Joysticks funktionieren weiter.
 
+![Pico64 Keyboard V2 mit Pinbelegung](hardware/images/v2-pinout.de.jpg)
+
+*Platine V2 mit Pinbelegung – Einbau, Kernal-Umschalter und C64U siehe [docs/HARDWARE.de.md](docs/HARDWARE.de.md).*
+
 ![Verdrahtung](docs/wiring.png)
 
 ## Funktionen
