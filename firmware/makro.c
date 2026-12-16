@@ -352,10 +352,11 @@ void makro_dump(void) {
     }
 }
 
-static int set_text(int slot, const char *text, size_t n) {
+// append = add to the slot (long texts come in pieces: console !m<n>+<text>, web console backup 0.15.2)
+static int set_text(int slot, const char *text, size_t n, bool append) {
     static kb_state_t states[MAKRO_MAX];
     size_t c = textfeed_parse(text, n, states, MAKRO_MAX);
-    uint16_t len = 0;
+    uint16_t len = append ? st.s.len[slot] : 0;
     for (size_t i = 0; i < c; i++) {
         const kb_state_t *s = &states[i];
         uint16_t m = 0;
@@ -372,6 +373,7 @@ static int set_text(int slot, const char *text, size_t n) {
             if (key < 0) continue;                      // RESTORE (~rest~) is not stored
             m = 0;
         }
+        if (len >= MAKRO_MAX) break;
         st.s.keys[slot][len++] = (uint16_t)(key | m);
     }
     st.s.len[slot] = len;
@@ -384,7 +386,7 @@ bool makro_command(const char *cmd, size_t len) {
         for (int f = 1; f <= 8; f++) print_slot(fkey_slot((char)('0' + f)));
         printf("CTRL + F-key short = play, held 2 s = record (end: CTRL + F-key)\n"
                "!m<1..8> <text> sets CTRL + F<n> (syntax as typed text: a = A, A = SHIFT + A, ~ret~ ...),\n"
-               "!m<n>- empties it, !mr<n> records on the keyboard, !mp<n> plays it\n");
+               "!m<n>+<text> appends, !m<n>- empties it, !mr<n> records on the keyboard, !mp<n> plays it\n");
         return true;
     }
     size_t i = 2;
@@ -404,9 +406,9 @@ bool makro_command(const char *cmd, size_t len) {
         st.s.len[slot] = 0;
         memset(st.s.keys[slot], 0, sizeof(st.s.keys[slot]));
         printf("CTRL + %s %s\n", slot_names[slot], save() ? "emptied" : "- flash error");
-    } else if (i < len && cmd[i] == ' ') {
+    } else if (i < len && (cmd[i] == ' ' || cmd[i] == '+')) {   // '+' = append
         if (play_slot == slot) { printf("busy\n"); return true; }
-        if (set_text(slot, cmd + i + 1, len - i - 1) < 0) printf("CTRL + %s: flash error\n", slot_names[slot]);
+        if (set_text(slot, cmd + i + 1, len - i - 1, cmd[i] == '+') < 0) printf("CTRL + %s: flash error\n", slot_names[slot]);
         else print_slot(slot);
     } else print_slot(slot);
     return true;

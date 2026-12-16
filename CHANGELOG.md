@@ -11,6 +11,7 @@ Pico64 Keyboard. Neueste Version zuerst.
 - Konsole: `!kmu`, `!ku` Menü, `!kf` Freeze, `!kp` Ausschalten; `!k` und `!?` zeigen Modus und Jumper (`#cfg km u`, `#cfg kj`).
 - **C64C-Modus sicherer:** bevor der Pico64 A13–A15 treibt, prüft er, dass keine Leitung von außen hochgezogen wird – sonst lehnt er ab und treibt nichts.
 - Mit Svens Tastatur (C64 Keyboard Pico 0.2.14): **RESTORE + Next / Prev** = Menü / Freeze, im Tastatur-Menü „Kernal“ = „Aus“.
+- **Sicherung auf der Einstellungsseite:** Einstellungen und Makros als Datei sichern und zurückladen. Lange Makros nimmt die Konsole stückweise an (`!m<n>+<text>`).
 
 ### English
 
@@ -19,6 +20,7 @@ Pico64 Keyboard. Neueste Version zuerst.
 - Console: `!kmu`, `!ku` menu, `!kf` freeze, `!kp` power off; `!k` and `!?` show the mode and the jumper (`#cfg km u`, `#cfg kj`).
 - **C64C mode safer:** before the Pico64 drives A13–A15 it checks that no line is pulled up from outside – otherwise it refuses and drives nothing.
 - With Sven's keyboard (C64 Keyboard Pico 0.2.14): **RESTORE + Next / Prev** = menu / freeze, keyboard menu "Kernal" = "Aus" (off).
+- **Backup on the settings page:** save settings and macros as a file and load them back. The console takes long macros in pieces (`!m<n>+<text>`).
 
 ## v0.15.1 – 2026-12-06
 
